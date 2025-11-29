@@ -4,12 +4,15 @@ package com.zy.ai.graph.node;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.action.NodeAction;
 import com.alibaba.cloud.ai.graph.agent.ReactAgent;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.Map;
+
+import static com.alibaba.cloud.ai.graph.utils.TryConsumer.log;
 
 /**
  * @author: Larry
@@ -25,12 +28,13 @@ public class ImprovementNode implements NodeAction {
     @Override
     public Map<String, Object> apply(OverAllState state) throws Exception {
         // 从状态中获取原始信息和需要改进的内容
-        String city = state.value("city", "");
-        String peopleCount = state.value("people_count", "");
-        String days = state.value("days", "");
-        String budget = state.value("budget", "");
-        String originalContent = state.value("travel_content", "");
-        String feedback = state.value("feedback", "");
+        // 显式转换为String，避免类型不匹配
+        String city = String.valueOf(state.value("city", ""));
+        String peopleCount = String.valueOf(state.value("people_count", ""));
+        String days = String.valueOf(state.value("days", ""));
+        String budget = String.valueOf(state.value("budget", ""));
+        String originalContent = String.valueOf(state.value("travel_content", ""));
+        String feedback = String.valueOf(state.value("feedback", ""));
 
         // 构造改进提示词
         String improvementPrompt = String.format("""
@@ -76,7 +80,7 @@ public class ImprovementNode implements NodeAction {
                 .build();
 
         String improvedContent = improvementAgent.call("").getText();
-
+        log.info("improve节点完成" + improvedContent);
         // 构造返回结果
         Map<String, Object> result = new HashMap<>();
         result.put("travel_content", improvedContent);

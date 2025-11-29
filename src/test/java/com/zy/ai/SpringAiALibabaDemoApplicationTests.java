@@ -1,5 +1,4 @@
 package com.zy.ai;
-
 import com.alibaba.cloud.ai.graph.CompiledGraph;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.exception.GraphStateException;
@@ -26,9 +25,10 @@ class SpringAiALibabaDemoApplicationTests {
     @Resource
     private Demo demo;
 
+
     @Test
     void contextLoads() throws GraphStateException {
-        String question = "北京两人三天两夜，预算4k";
+        String question = "广州四人三天两夜，预算5k";
         CompiledGraph compiledGraph = xhsTravelAgent.runTravelAssistant();
         Optional<OverAllState> invoke = compiledGraph.invoke(Map.of("input", question));
         Map<String, Object> stringObjectMap = invoke.map(OverAllState::data).orElse(new HashMap<>());
@@ -44,4 +44,5 @@ class SpringAiALibabaDemoApplicationTests {
             demo.test();
         }, "Demo.test() should not throw any exceptions");
     }
+
 }

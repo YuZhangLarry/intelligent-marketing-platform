@@ -2,6 +2,7 @@ package com.zy.ai.graph.node;
 
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.action.NodeAction;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -10,6 +11,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.Map;
+
+import static com.alibaba.cloud.ai.graph.utils.TryConsumer.log;
 
 /**
  * @author: Larry
@@ -84,6 +87,7 @@ public class ScoreNode implements NodeAction {
                 feedbackEnd = response.length() - 1;
             }
             String feedback = response.substring(feedbackStart, feedbackEnd).trim();
+            log.info("feedback节点完成" + feedback);
             // 移除首尾引号
             if (feedback.startsWith("\"") && feedback.endsWith("\"")) {
                 feedback = feedback.substring(1, feedback.length() - 1);

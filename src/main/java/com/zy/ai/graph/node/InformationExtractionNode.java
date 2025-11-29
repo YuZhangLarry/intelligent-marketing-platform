@@ -2,6 +2,7 @@ package com.zy.ai.graph.node;
 
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.action.NodeAction;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -12,6 +13,8 @@ import org.springframework.stereotype.Component;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
+
+import static com.alibaba.cloud.ai.graph.utils.TryConsumer.log;
 
 /**
  * @author: Larry
@@ -49,6 +52,7 @@ public class InformationExtractionNode implements NodeAction {
         // 使用AI提取信息
         String extractionResult = chatModel.call(prompt).getResult().getOutput().getText();
         // 解析提取结果
+        log.info("extraction节点完成" + extractionResult);
         Map<String, Object> extractedInfo = parseExtractionResult(extractionResult);
 
         // 将提取的信息添加到状态中

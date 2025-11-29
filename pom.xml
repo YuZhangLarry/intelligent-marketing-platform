@@ -7,7 +7,7 @@
         <artifactId>spring-boot-starter-parent</artifactId>
         <version>3.4.11</version>
         <relativePath/> <!-- lookup parent from repository -->
-<!--        <spring-ai.version>1.0.0-M6</spring-ai.version>-->
+        <!--        <spring-ai.version>1.0.0-M6</spring-ai.version>-->
     </parent>
     <groupId>com.zy</groupId>
     <artifactId>zy</artifactId>
@@ -30,6 +30,20 @@
     <properties>
         <java.version>17</java.version>
     </properties>
+    <repositories>
+    <!-- 阿里云 Maven 仓库 -->
+    <repository>
+        <id>aliyun</id>
+        <name>Aliyun Maven Repository</name>
+        <url>https://maven.aliyun.com/repository/public</url>
+        <releases>
+            <enabled>true</enabled>
+        </releases>
+        <snapshots>
+            <enabled>false</enabled>
+        </snapshots>
+    </repository>
+    </repositories>
     <dependencies>
 
         <dependency>
@@ -40,11 +54,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
-        <dependency>
-            <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-milvus-store-spring-boot-starter</artifactId>
-               <version>1.0.0-M5</version>
-        </dependency>
+<!--        <dependency>-->
+<!--            <groupId>org.springframework.ai</groupId>-->
+<!--            <artifactId>spring-ai-milvus-store-spring-boot-starter</artifactId>-->
+<!--            <version>1.0.0-M4</version>-->
+<!--        </dependency>-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-devtools</artifactId>

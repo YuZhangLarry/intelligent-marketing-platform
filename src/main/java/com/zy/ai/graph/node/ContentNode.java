@@ -14,6 +14,7 @@ import java.util.Map;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.action.NodeAction;
 import com.alibaba.cloud.ai.graph.agent.ReactAgent;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.Map;
+
+import static com.alibaba.cloud.ai.graph.utils.TryConsumer.log;
 
 /**
  * @author: Larry
@@ -37,10 +40,11 @@ public class ContentNode implements NodeAction {
     @Override
     public Map<String, Object> apply(OverAllState state) throws Exception {
         // 从状态中获取旅行信息
-        String city = state.value("city","");
-        String peopleCount = state.value("people_count","");
-        String days = state.value("days","");
-        String budget = state.value("budget","");
+        // 从状态中获取旅行信息时，显式转为String
+        String city = String.valueOf(state.value("city", ""));
+        String peopleCount = String.valueOf(state.value("people_count", ""));
+        String days = String.valueOf(state.value("days", ""));
+        String budget = String.valueOf(state.value("budget", ""));
 
         // 构造ReAct提示词
         String promptText = String.format("""
@@ -88,6 +92,7 @@ public class ContentNode implements NodeAction {
                 .instruction("最多执行3次工具调用后必须给出最终答案")
                 .build();
          String content =contentAgent.call("").getText();
+         log.info("content节点完成" + content);
         // 构造返回结果
         Map<String, Object> result = new HashMap<>();
         result.put("travel_content", content);
@@ -95,7 +100,6 @@ public class ContentNode implements NodeAction {
         result.put("people_count", peopleCount);
         result.put("days", days);
         result.put("budget", budget);
-
         return result;
     }
 }
