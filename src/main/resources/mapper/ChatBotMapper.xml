@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zy.aiIntelligent.domain.ai.repositories.ChatBotMapper">
+
+    <resultMap id="BaseResultMap" type="com.zy.aiIntelligent.domain.ai.entities.ChatBot">
+        <id column="id" property="id"/>
+        <result column="bot_id" property="botId"/>
+        <result column="name" property="name"/>
+        <result column="description" property="description"/>
+        <result column="avatar" property="avatar"/>
+        <result column="icon_bg" property="iconBg"/>
+        <result column="system_prompt" property="systemPrompt"/>
+        <result column="function_type" property="functionType"/>
+        <result column="mode_type" property="modeType"/>
+        <result column="status" property="status"/>
+        <result column="sort_order" property="sortOrder"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, bot_id, name, description, avatar, icon_bg, system_prompt,
+        function_type, mode_type, status, sort_order,
+        created_at, updated_at, deleted
+    </sql>
+
+    <select id="selectEnabledBots" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM chat_bot
+        WHERE status = 1
+          AND deleted = 0
+        ORDER BY sort_order ASC, created_at ASC
+    </select>
+
+    <select id="selectByFunctionType" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM chat_bot
+        WHERE function_type = #{functionType}
+          AND status = 1
+          AND deleted = 0
+        ORDER BY sort_order ASC
+    </select>
+
+    <select id="selectByBotId" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM chat_bot
+        WHERE bot_id = #{botId}
+          AND deleted = 0
+    </select>
+
+</mapper>

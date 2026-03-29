@@ -1,0 +1,10 @@
+// Re-export user views for backward compatibility
+export { default as Home } from '@/user/views/Home.vue'
+export { default as Login } from '@/user/views/Login.vue'
+export { default as Register } from '@/user/views/Register.vue'
+export { default as Market } from '@/user/views/Market.vue'
+export { default as Chat } from '@/user/views/Chat.vue'
+export { default as Assets } from '@/user/views/Assets.vue'
+export { default as Recharge } from '@/user/views/Recharge.vue'
+export { default as Profile } from '@/user/views/Profile.vue'
+export { default as Competitor } from '@/user/views/Competitor.vue'

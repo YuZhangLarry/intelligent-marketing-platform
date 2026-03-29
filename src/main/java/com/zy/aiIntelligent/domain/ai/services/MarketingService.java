@@ -1,0 +1,154 @@
+package com.zy.aiIntelligent.domain.ai.services;
+
+import com.alibaba.cloud.ai.graph.CompiledGraph;
+import com.alibaba.cloud.ai.graph.OverAllState;
+import com.zy.aiIntelligent.domain.ai.services.agent.MarketingStrategyAgent;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 营销策略服务
+ *
+ * @author AI Assistant
+ * @since 2026-02-22
+ */
+@Slf4j
+@Service
+public class MarketingService {
+
+    @Resource
+    private MarketingStrategyAgent marketingStrategyAgent;
+
+    // 存储执行中的任务状态
+    private final Map<String, OverAllState> taskStates = new ConcurrentHashMap<>();
+
+    /**
+     * 异步生成营销策略
+     *
+     * @param input 用户输入
+     * @return 任务ID
+     */
+    public String generateStrategyAsync(String input) {
+        String taskId = UUID.randomUUID().toString();
+
+        try {
+            CompiledGraph graph = marketingStrategyAgent.runMarketingStrategyAssistant();
+
+            Map<String, Object> initialState = new HashMap<>();
+            initialState.put("input", input);
+            initialState.put("optimization_count", 0);
+
+            CompletableFuture.runAsync(() -> {
+                try {
+                    OverAllState finalState = graph.invoke(initialState).orElse(null);
+                    taskStates.put(taskId, finalState);
+                    log.info("营销策略生成完成，taskId: {}", taskId);
+                } catch (Exception e) {
+                    log.error("营销策略生成失败，taskId: {}", taskId, e);
+                    Map<String, Object> errorState = new HashMap<>();
+                    errorState.put("error", e.getMessage());
+                    taskStates.put(taskId, new OverAllState(errorState));
+                }
+            });
+
+            return taskId;
+
+        } catch (Exception e) {
+            log.error("启动营销策略生成失败", e);
+            throw new RuntimeException("启动失败: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 同步生成营销策略
+     *
+     * @param input 用户输入
+     * @return 生成结果
+     */
+    public Map<String, Object> generateStrategySync(String input) {
+        try {
+            log.info("同步生成营销策略，input: {}", input);
+
+            CompiledGraph graph = marketingStrategyAgent.runMarketingStrategyAssistant();
+
+            Map<String, Object> initialState = new HashMap<>();
+            initialState.put("input", input);
+            initialState.put("optimization_count", 0);
+
+            OverAllState finalState = graph.invoke(initialState).orElse(null);
+
+            return buildResult(finalState);
+
+        } catch (Exception e) {
+            log.error("营销策略生成失败", e);
+            throw new RuntimeException("生成失败: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 获取任务结果
+     *
+     * @param taskId 任务ID
+     * @return 结果
+     */
+    public Map<String, Object> getTaskResult(String taskId) {
+        OverAllState state = taskStates.get(taskId);
+
+        if (state == null) {
+            throw new IllegalArgumentException("任务不存在");
+        }
+
+        return buildResult(state);
+    }
+
+    /**
+     * 构建结果
+     *
+     * @param state 状态
+     * @return 结果Map
+     */
+    private Map<String, Object> buildResult(OverAllState state) {
+        Map<String, Object> result = new HashMap<>();
+
+        // 检查是否有错误
+        String error = (String) state.value("error").orElse(null);
+        if (error != null) {
+            result.put("status", "failed");
+            result.put("error", error);
+            return result;
+        }
+
+        // 检查是否验证失败
+        if (marketingStrategyAgent.isValidationFailed(state)) {
+            result.put("status", "validation_failed");
+            result.put("message", "信息验证失败");
+            result.put("error", marketingStrategyAgent.getValidationErrorMessage(state));
+            return result;
+        }
+
+        // 检查是否完成
+        String flowStatus = (String) state.value("flow_status").orElse("");
+        if ("completed".equals(flowStatus)) {
+            result.put("status", "completed");
+            result.put("extractedInfo", marketingStrategyAgent.getExtractedInfo(state));
+            result.put("marketAnalysis", marketingStrategyAgent.getMarketAnalysis(state));
+            result.put("marketingStrategy", marketingStrategyAgent.getMarketingStrategy(state));
+            result.put("marketingContent", marketingStrategyAgent.getMarketingContent(state));
+            result.put("score", marketingStrategyAgent.getFinalScore(state));
+            result.put("feedback", marketingStrategyAgent.getFeedback(state));
+            result.put("optimizationCount", marketingStrategyAgent.getOptimizationCount(state));
+        } else {
+            result.put("status", "processing");
+            result.put("message", "策略生成中...");
+        }
+
+        return result;
+    }
+}

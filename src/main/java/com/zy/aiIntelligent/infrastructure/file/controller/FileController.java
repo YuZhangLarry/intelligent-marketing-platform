@@ -1,0 +1,246 @@
+package com.zy.aiIntelligent.infrastructure.file.controller;
+
+import com.zy.aiIntelligent.domain.auth.service.TokenService;
+import com.zy.aiIntelligent.domain.asset.entities.Asset;
+import com.zy.aiIntelligent.domain.asset.enums.AssetType;
+import com.zy.aiIntelligent.domain.asset.services.AssetService;
+import com.zy.aiIntelligent.infrastructure.file.FileStorageService;
+import com.zy.aiIntelligent.infrastructure.file.vo.UploadResult;
+import com.zy.aiIntelligent.shared.result.Result;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.LocalDateTime;
+
+/**
+ * 文件上传下载控制器
+ *
+ * @author AI Assistant
+ * @since 2026-03-04
+ */
+@Slf4j
+@RestController
+@RequestMapping("/api/file")
+@RequiredArgsConstructor
+public class FileController {
+
+    private final FileStorageService fileStorageService;
+    private final AssetService assetService;
+    private final TokenService tokenService;
+
+    /**
+     * 上传图片
+     *
+     * @param file 文件
+     * @return 上传结果
+     */
+    @PostMapping("/upload/image")
+    public Result<UploadResult> uploadImage(@RequestParam("file") MultipartFile file) {
+        return uploadFile(file, "images", AssetType.IMAGE);
+    }
+
+    /**
+     * 上传视频
+     *
+     * @param file 文件
+     * @return 上传结果
+     */
+    @PostMapping("/upload/video")
+    public Result<UploadResult> uploadVideo(@RequestParam("file") MultipartFile file) {
+        return uploadFile(file, "videos", AssetType.VIDEO);
+    }
+
+    /**
+     * 上传音频
+     *
+     * @param file 文件
+     * @return 上传结果
+     */
+    @PostMapping("/upload/audio")
+    public Result<UploadResult> uploadAudio(@RequestParam("file") MultipartFile file) {
+        return uploadFile(file, "audios", AssetType.AUDIO);
+    }
+
+    /**
+     * 上传文档
+     *
+     * @param file 文件
+     * @return 上传结果
+     */
+    @PostMapping("/upload/document")
+    public Result<UploadResult> uploadDocument(@RequestParam("file") MultipartFile file) {
+        return uploadFile(file, "documents", AssetType.TEXT);
+    }
+
+    /**
+     * 通用文件上传
+     *
+     * @param file       文件
+     * @param category   分类
+     * @param assetType  资产类型
+     * @return 上传结果
+     */
+    private Result<UploadResult> uploadFile(MultipartFile file, String category, AssetType assetType) {
+        try {
+            Long userId = tokenService.getUserId();
+
+            // 上传文件
+            String fileUrl = fileStorageService.upload(file, category, userId);
+
+            // 保存到资产表
+            Asset asset = Asset.builder()
+                    .userId(userId)
+                    .type(assetType.getCode())
+                    .title(file.getOriginalFilename())
+                    .url(fileUrl)
+                    .fileSize(file.getSize())
+                    .status(1) // 已完成
+                    .deleted(false)
+                    .createdAt(LocalDateTime.now())
+                    .updatedAt(LocalDateTime.now())
+                    .build();
+            assetService.save(asset);
+
+            UploadResult result = UploadResult.builder()
+                    .url(fileUrl)
+                    .filename(fileStorageService.getFileName(fileUrl))
+                    .originalFilename(file.getOriginalFilename())
+                    .fileSize(file.getSize())
+                    .contentType(file.getContentType())
+                    .assetId(asset.getId())
+                    .build();
+
+            log.info("文件上传成功，userId: {}, category: {}, url: {}", userId, category, fileUrl);
+            return Result.success(result);
+
+        } catch (IllegalArgumentException e) {
+            log.warn("文件上传失败，参数错误: {}", e.getMessage());
+            return Result.error(e.getMessage());
+        } catch (IOException e) {
+            log.error("文件上传失败，IO异常", e);
+            return Result.error("文件上传失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 下载文件
+     *
+     * @param filePath 文件相对路径（如：images/202403/xxx.jpg）
+     * @return 文件内容
+     */
+    @GetMapping("/download/**")
+    public ResponseEntity<byte[]> downloadFile(
+            HttpServletRequest request) {
+        try {
+            // 获取请求路径中的文件路径
+            String requestURI = request.getRequestURI();
+            String filePath = requestURI.substring("/api/file/download/".length());
+
+            // 获取物理路径
+            String physicalPath = fileStorageService.getPhysicalPath("/api/file/" + filePath);
+            Path path = Paths.get(physicalPath);
+
+            if (!Files.exists(path)) {
+                return ResponseEntity.notFound().build();
+            }
+
+            // 读取文件
+            byte[] fileContent = Files.readAllBytes(path);
+
+            // 获取文件名
+            String filename = path.getFileName().toString();
+
+            // 获取Content-Type
+            String contentType = Files.probeContentType(path);
+            if (contentType == null) {
+                contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
+            }
+
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(contentType))
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                    .body(fileContent);
+
+        } catch (IOException e) {
+            log.error("文件下载失败", e);
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    /**
+     * 获取文件信息
+     *
+     * @param fileUrl 文件URL
+     * @return 文件信息
+     */
+    @GetMapping("/info")
+    public Result<FileInfo> getFileInfo(@RequestParam String fileUrl) {
+        try {
+            String physicalPath = fileStorageService.getPhysicalPath(fileUrl);
+            Path path = Paths.get(physicalPath);
+
+            if (!Files.exists(path)) {
+                return Result.error("文件不存在");
+            }
+
+            FileInfo fileInfo = new FileInfo();
+            fileInfo.setFilename(path.getFileName().toString());
+            fileInfo.setFileSize(Files.size(path));
+            fileInfo.setExists(true);
+            fileInfo.setContentType(Files.probeContentType(path));
+
+            return Result.success(fileInfo);
+        } catch (IOException e) {
+            log.error("获取文件信息失败", e);
+            return Result.error("获取文件信息失败");
+        }
+    }
+
+    /**
+     * 删除文件
+     *
+     * @param fileUrl 文件URL
+     * @return 成功响应
+     */
+    @DeleteMapping
+    public Result<Void> deleteFile(@RequestParam String fileUrl) {
+        Long userId = tokenService.getUserId();
+
+        // 检查文件是否属于当前用户
+        Asset asset = assetService.getByUrl(fileUrl);
+        if (asset != null && !asset.getUserId().equals(userId)) {
+            return Result.error("无权删除该文件");
+        }
+
+        boolean deleted = fileStorageService.delete(fileUrl);
+        if (deleted) {
+            // 同时删除资产记录
+            if (asset != null) {
+                assetService.deleteAsset(asset.getId(), userId);
+            }
+            return Result.success();
+        }
+        return Result.error("文件不存在或删除失败");
+    }
+
+    /**
+     * 文件信息
+     */
+    @lombok.Data
+    public static class FileInfo {
+        private String filename;
+        private Long fileSize;
+        private Boolean exists;
+        private String contentType;
+    }
+}

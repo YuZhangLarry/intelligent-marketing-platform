@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zy.aiIntelligent.domain.ai.repositories.AiMessageMapper">
+
+    <resultMap id="BaseResultMap" type="com.zy.aiIntelligent.domain.ai.entities.AiMessage">
+        <id column="id" property="id"/>
+        <result column="user_id" property="userId"/>
+        <result column="bot_id" property="botId"/>
+        <result column="mode_type" property="modeType"/>
+        <result column="function_type" property="functionType"/>
+        <result column="content" property="content"/>
+        <result column="role" property="role"/>
+        <result column="task_id" property="taskId"/>
+        <result column="iteration_id" property="iterationId"/>
+        <result column="asset_id" property="assetId"/>
+        <result column="tokens" property="tokens"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, user_id, bot_id, mode_type, function_type, content, role,
+        task_id, iteration_id, asset_id, tokens,
+        created_at, updated_at, deleted
+    </sql>
+
+    <select id="selectByTaskId" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM ai_message
+        WHERE task_id = #{taskId}
+          AND deleted = 0
+        ORDER BY created_at ASC
+    </select>
+
+    <select id="selectByUserIdAndModeType" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM ai_message
+        WHERE user_id = #{userId}
+          AND mode_type = #{modeType}
+          AND deleted = 0
+        ORDER BY created_at DESC
+        <if test="limit != null">
+            LIMIT #{limit}
+        </if>
+    </select>
+
+    <select id="selectByUserIdAndTimeRange" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM ai_message
+        WHERE user_id = #{userId}
+          AND deleted = 0
+          AND created_at BETWEEN #{start} AND #{end}
+        ORDER BY created_at DESC
+    </select>
+
+    <select id="sumTokensByUserId" resultType="java.lang.Integer">
+        SELECT COALESCE(SUM(tokens), 0)
+        FROM ai_message
+        WHERE user_id = #{userId}
+          AND deleted = 0
+    </select>
+
+    <select id="sumTokensByUserIdAndModeType" resultType="java.lang.Integer">
+        SELECT COALESCE(SUM(tokens), 0)
+        FROM ai_message
+        WHERE user_id = #{userId}
+          AND mode_type = #{modeType}
+          AND deleted = 0
+    </select>
+
+    <select id="selectRecentByUserIdAndModeType" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM ai_message
+        WHERE user_id = #{userId}
+          AND mode_type = #{modeType}
+          AND deleted = 0
+        ORDER BY created_at DESC
+        <if test="limit != null">
+            LIMIT #{limit}
+        </if>
+    </select>
+
+    <select id="selectRecentByUserIdAndBotId" resultMap="BaseResultMap">
+        SELECT <include refid="Base_Column_List"/>
+        FROM ai_message
+        WHERE user_id = #{userId}
+          AND bot_id = #{botId}
+          AND deleted = 0
+        ORDER BY created_at ASC
+        <if test="limit != null">
+            LIMIT #{limit}
+        </if>
+    </select>
+
+</mapper>
