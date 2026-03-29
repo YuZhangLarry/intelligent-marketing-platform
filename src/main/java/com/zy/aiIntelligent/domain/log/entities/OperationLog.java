@@ -27,7 +27,7 @@ public class OperationLog {
     /**
      * 操作用户名
      */
-    @TableField("username")
+    @TableField(value = "username")
     private String username;
 
     /**
