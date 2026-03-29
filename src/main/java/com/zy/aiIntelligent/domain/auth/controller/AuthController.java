@@ -62,12 +62,13 @@ public class AuthController {
     /**
      * 用户登出
      *
+     * @param request HTTP请求
      * @return 成功响应
      */
     @PostMapping("/logout")
-    public Result<Void> logout() {
+    public Result<Void> logout(HttpServletRequest request) {
         log.info("用户登出请求");
-        authService.logout();
+        authService.logout(request);
         return Result.success();
     }
 

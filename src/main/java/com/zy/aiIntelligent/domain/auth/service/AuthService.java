@@ -16,9 +16,14 @@ import com.zy.aiIntelligent.domain.user.services.RoleService;
 import com.zy.aiIntelligent.domain.user.services.UserService;
 import com.zy.aiIntelligent.domain.user.vo.UserLoginCmd;
 import com.zy.aiIntelligent.domain.user.vo.UserRegisterCmd;
+import com.zy.aiIntelligent.domain.notification.service.NotificationService;
+import com.zy.aiIntelligent.infrastructure.file.FileManageService;
+import com.zy.aiIntelligent.infrastructure.log.event.LoginEvent;
+import com.zy.aiIntelligent.infrastructure.log.event.LogoutEvent;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +48,9 @@ public class AuthService {
     private final UserRoleMapper userRoleMapper;
     private final RolePermissionMapper rolePermissionMapper;
     private final TokenService tokenService;
+    private final NotificationService notificationService;
+    private final FileManageService fileManageService;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 用户登录
@@ -55,15 +63,50 @@ public class AuthService {
     public LoginVO login(UserLoginCmd cmd, HttpServletRequest request) {
         log.info("用户登录，username: {}", cmd.getUsername());
 
-        // 用户登录验证
-        User user = userService.login(cmd);
+        String ip = getClientIp(request);
+        String userAgent = request.getHeader("User-Agent");
+        User user;
+
+        try {
+            // 用户登录验证
+            user = userService.login(cmd);
+        } catch (Exception e) {
+            // 发布登录失败事件
+            eventPublisher.publishEvent(new LoginEvent(
+                    this,
+                    null,
+                    cmd.getUsername(),
+                    ip,
+                    userAgent,
+                    false,
+                    e.getMessage()
+            ));
+            throw e;
+        }
 
         // 创建Token
         String token = tokenService.createToken(user.getId());
 
         // 更新最后登录信息
-        String ip = getClientIp(request);
         userService.updateLastLoginInfo(user.getId(), ip);
+
+        // 发布登录成功事件
+        eventPublisher.publishEvent(new LoginEvent(
+                this,
+                user.getId(),
+                user.getUsername(),
+                ip,
+                userAgent,
+                true,
+                null
+        ));
+
+        // 每日登录自动奖励（轻量实现，不阻塞登录）
+        try {
+            notificationService.handleDailyLoginReward(user.getId());
+        } catch (Exception e) {
+            log.error("每日登录奖励处理失败，不影响登录流程", e);
+        }
 
         // 查询用户角色
         List<UserRole> userRoles = userRoleMapper.selectList(
@@ -151,6 +194,23 @@ public class AuthService {
                 .map(Permission::getPerms)
                 .collect(Collectors.toSet());
 
+        // 获取头像URL
+        String avatarUrl = null;
+        if (user.getAvatar() != null) {
+            try {
+                com.zy.aiIntelligent.infrastructure.file.entities.FileInfo fileInfo =
+                        fileManageService.getById(user.getAvatar());
+                if (fileInfo != null) {
+                    avatarUrl = fileInfo.getFileUrl();
+                    log.info("获取用户头像成功，userId: {}, avatarId: {}, avatarUrl: {}", user.getId(), user.getAvatar(), avatarUrl);
+                } else {
+                    log.warn("文件信息不存在，userId: {}, avatarId: {}", user.getId(), user.getAvatar());
+                }
+            } catch (Exception e) {
+                log.warn("获取用户头像URL失败，userId: {}, avatarId: {}", user.getId(), user.getAvatar(), e);
+            }
+        }
+
         return UserInfoVO.builder()
                 .id(user.getId())
                 .username(user.getUsername())
@@ -159,6 +219,7 @@ public class AuthService {
                 .email(user.getEmail())
                 .phone(user.getPhone())
                 .avatar(user.getAvatar())
+                .avatarUrl(avatarUrl)
                 .status(user.getStatus())
                 .deptId(user.getDeptId())
                 .roles(roleCodes)
@@ -170,9 +231,24 @@ public class AuthService {
     /**
      * 用户登出
      */
-    public void logout() {
+    public void logout(HttpServletRequest request) {
         log.info("用户登出，userId: {}", tokenService.getUserId());
+
+        Long userId = tokenService.getUserId();
+        String username = (String) StpUtil.getSession().get("username");
+        String ip = getClientIp(request);
+        String userAgent = request.getHeader("User-Agent");
+
         tokenService.logout();
+
+        // 发布登出事件
+        eventPublisher.publishEvent(new LogoutEvent(
+                this,
+                userId,
+                username,
+                ip,
+                userAgent
+        ));
     }
 
     /**
