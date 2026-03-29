@@ -10,6 +10,7 @@ import com.zy.aiIntelligent.domain.ai.entities.ChatBot;
 import com.zy.aiIntelligent.domain.ai.vo.ChatRequest;
 import com.zy.aiIntelligent.domain.ai.vo.ChatResponse;
 import com.zy.aiIntelligent.domain.ai.vo.StreamChunkResponse;
+import com.zy.aiIntelligent.infrastructure.ai.rag.MilvusVectorStoreV2;
 import com.zy.aiIntelligent.shared.context.UserContext;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -27,9 +28,14 @@ import reactor.core.publisher.Flux;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+
+import com.alibaba.cloud.ai.graph.OverAllState;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 /**
@@ -49,6 +55,8 @@ public class ChatService {
     private final ChatClient simpleChatClient;
     private final AiMessageMapper aiMessageMapper;
     private final ChatBotService chatBotService;
+    private final MilvusVectorStoreV2 vectorStore;
+    private final com.zy.aiIntelligent.domain.ai.services.agent.MarketingStrategyAgent marketingStrategyAgent;
 
     private static final Long SSE_TIMEOUT = 60_000L; // 60秒超时
     private static final int MEMORY_LIMIT = 5; // 历史消息记录数量（最近5条）
@@ -171,15 +179,14 @@ public class ChatService {
      * 判断是否为营销模式
      */
     private boolean isMarketingMode(ChatRequest request) {
-        return "DIALOGUE".equals(request.getModeType()) && request.getFunctionType() != null;
+        return ("DIALOGUE".equals(request.getModeType()) || "AGENT".equals(request.getModeType())) && request.getFunctionType() != null;
     }
 
     /**
      * 保存消息到数据库
      */
-    private void saveMessages(ChatRequest request, String conversationId, String aiResponse) {
+    private void saveMessages(ChatRequest request, String conversationId, String aiResponse, Long userId) {
         try {
-            Long userId = getCurrentUserId();
             FunctionType functionType = FunctionType.fromCode(request.getFunctionType());
             String botId = request.getBotId();
 
@@ -212,23 +219,35 @@ public class ChatService {
     }
 
     /**
-     * 获取营销对话历史（根据botId+userId）
+     * 保存消息到数据库（使用当前登录用户）
      */
-    private List<AiMessage> getMarketingHistory(String botId, int limit) {
+    private void saveMessages(ChatRequest request, String conversationId, String aiResponse) {
+        saveMessages(request, conversationId, aiResponse, getCurrentUserId());
+    }
+
+    /**
+     * 获取营销对话历史（根据botId+userId）
+     * 每个bot有独立的历史消息
+     */
+    private List<AiMessage> getMarketingHistory(String botId, Long userId, int limit) {
         if (botId == null || botId.isEmpty()) {
-            // 如果没有指定botId，使用旧方式获取
-            return aiMessageMapper.selectByUserIdAndModeType(
-                    getCurrentUserId(),
-                    ModeType.DIALOGUE.name(),
-                    limit
-            );
+            log.warn("getMarketingHistory: botId为空，将返回空列表");
+            return new java.util.ArrayList<>();
         }
-        // 使用 botId + userId 获取历史消息
+        // 使用 botId + userId 获取历史消息（每个bot独立）
+        log.info("获取bot历史消息，userId: {}, botId: {}, limit: {}", userId, botId, limit);
         return aiMessageMapper.selectRecentByUserIdAndBotId(
-                getCurrentUserId(),
+                userId,
                 botId,
                 limit
         );
+    }
+
+    /**
+     * 获取营销对话历史（根据botId+userId）- 使用当前登录用户
+     */
+    private List<AiMessage> getMarketingHistory(String botId, int limit) {
+        return getMarketingHistory(botId, getCurrentUserId(), limit);
     }
 
     /**
@@ -250,9 +269,9 @@ public class ChatService {
 
     /**
      * 构建Prompt（营销模式带历史记录）
-     * 使用 botId + userId 获取最近5条历史消息
+     * 使用 botId + userId 获取最近5条历史消息，每个bot有独立的历史
      */
-    private Prompt buildMarketingPrompt(ChatRequest request, String userId, String conversationId) {
+    private Prompt buildMarketingPrompt(ChatRequest request, String userId, String conversationId, Long userIdLong) {
         List<Message> messages = new ArrayList<>();
 
         // 获取机器人信息
@@ -268,8 +287,16 @@ public class ChatService {
                 : buildSystemPrompt(FunctionType.fromCode(request.getFunctionType()));
         messages.add(new SystemMessage(systemPrompt));
 
-        // 添加历史消息（最近5条）
-        List<AiMessage> history = getMarketingHistory(botId, MEMORY_LIMIT);
+        // 添加历史消息（最近5条）- 按 botId 获取，每个bot有独立的历史
+        List<AiMessage> history;
+        if (botId != null && !botId.isEmpty()) {
+            // 有 botId 时，按 botId + userId 查询（该bot的独立历史）
+            history = aiMessageMapper.selectRecentByUserIdAndBotId(userIdLong, botId, MEMORY_LIMIT);
+        } else {
+            // 没有 botId 时，按 functionType + userId 查询（同功能类型的共享历史）
+            String functionType = request.getFunctionType();
+            history = aiMessageMapper.selectRecentByUserIdAndFunctionType(userIdLong, functionType, MEMORY_LIMIT);
+        }
         for (AiMessage msg : history) {
             if (msg.getRole() == MessageRole.USER) {
                 messages.add(new UserMessage(msg.getContent()));
@@ -308,7 +335,7 @@ public class ChatService {
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT);
 
         // 提交到线程池异步处理
-        streamExecutor.execute(() -> doStreamChat(emitter, request, conversationId, userId, modelEnum));
+        streamExecutor.execute(() -> doStreamChat(emitter, request, conversationId, userId, userIdLong, modelEnum));
 
         return emitter;
     }
@@ -317,17 +344,27 @@ public class ChatService {
      * 执行流式聊天
      */
     private void doStreamChat(SseEmitter emitter, ChatRequest request,
-                              String conversationId, String userId, ChatModelEnum modelEnum) {
+                              String conversationId, String userId, Long userIdLong, ChatModelEnum modelEnum) {
 
         try {
+            log.info("doStreamChat - 原始消息: '{}', modeType: '{}', functionType: '{}'",
+                    request.getMessage(), request.getModeType(), request.getFunctionType());
+
             // 设置用户上下文
             setUserContext(conversationId, request.getMessage(), userId);
+
+            // 判断是否为 Agent 模式
+            boolean isAgentMode = "AGENT".equals(request.getModeType());
+            if (isAgentMode) {
+                doAgentStreamChat(emitter, request, conversationId, userId, userIdLong);
+                return;
+            }
 
             // 根据是否启用记忆选择客户端
             ChatClient client = chooseClient(request);
 
-            // 构建Prompt
-            Prompt prompt = buildPrompt(request, userId, conversationId);
+            // 构建Prompt - 使用主线程捕获的 userIdLong 避免在 worker 线程调用 StpUtil
+            Prompt prompt = buildPrompt(request, userId, conversationId, userIdLong);
 
             // 获取Flux流
             Flux<String> flux = client.prompt(prompt)
@@ -375,9 +412,9 @@ public class ChatService {
                                 log.info("流式聊天完成，会话ID: {}, 总长度: {}",
                                         conversationId, contentBuilder.length());
 
-                                // 如果是营销模式，保存完整回复
+                                // 如果是营销模式，保存完整回复 - 使用主线程捕获的 userIdLong
                                 if (isMarketingMode(request)) {
-                                    saveMessages(request, conversationId, contentBuilder.toString());
+                                    saveMessages(request, conversationId, contentBuilder.toString(), userIdLong);
                                 }
 
                                 emitter.send(SseEmitter.event()
@@ -411,12 +448,12 @@ public class ChatService {
     /**
      * 构建Prompt
      */
-    private Prompt buildPrompt(ChatRequest request, String userId, String conversationId) {
+    private Prompt buildPrompt(ChatRequest request, String userId, String conversationId, Long userIdLong) {
         List<Message> messages = new ArrayList<>();
 
         // 营销模式使用专门的Prompt构建逻辑
         if (isMarketingMode(request)) {
-            return buildMarketingPrompt(request, userId, conversationId);
+            return buildMarketingPrompt(request, userId, conversationId, userIdLong);
         }
 
         // 通用模式
@@ -426,6 +463,13 @@ public class ChatService {
         messages.add(new UserMessage(request.getMessage()));
 
         return new Prompt(messages);
+    }
+
+    /**
+     * 构建Prompt（兼容旧方法签名）
+     */
+    private Prompt buildPrompt(ChatRequest request, String userId, String conversationId) {
+        return buildPrompt(request, userId, conversationId, getCurrentUserId());
     }
 
     /**
@@ -497,23 +541,119 @@ public class ChatService {
 
     /**
      * 清除指定会话的记忆
+     * 从向量数据库中删除该会话的所有记忆
      *
      * @param conversationId 会话ID
      */
     public void clearConversation(String conversationId) {
         log.info("清除会话记忆，会话ID: {}", conversationId);
-        // TODO: 实现清除记忆的逻辑
+
+        try {
+            // 1. 从向量数据库中查询该会话的所有文档
+            // 使用原生表达式查询，通过 conversationId 过滤
+            String filterExpression = "conversationId == \"" + conversationId + "\"";
+
+            var searchRequest = org.springframework.ai.vectorstore.SearchRequest.builder()
+                    .query("")  // 空查询，因为我们只需要过滤
+                    .topK(1000)  // 获取最多1000条记录
+                    .similarityThreshold(0.0)  // 不限制相似度
+                    .build();
+
+            // 注意：这里需要使用 Milvus 原生查询方式来获取所有匹配的文档ID
+            // 由于 MilvusVectorStoreV2 的 similaritySearch 需要有效的查询文本，
+            // 我们直接使用 Milvus 客户端进行查询
+
+            io.milvus.v2.client.MilvusClientV2 milvusClient = (io.milvus.v2.client.MilvusClientV2) vectorStore.getNativeClient().orElse(null);
+
+            if (milvusClient != null) {
+                // 使用 Milvus 查询接口获取文档ID
+                io.milvus.v2.service.vector.request.QueryReq queryReq = io.milvus.v2.service.vector.request.QueryReq.builder()
+                        .collectionName("vector_memory_collection")
+                        .filter(filterExpression)
+                        .outputFields(Arrays.asList("doc_id"))
+                        .build();
+
+                io.milvus.v2.service.vector.response.QueryResp queryResp = milvusClient.query(queryReq);
+
+                if (queryResp != null && !queryResp.getQueryResults().isEmpty()) {
+                    // 提取所有文档ID
+                    List<String> docIds = new java.util.ArrayList<>();
+                    for (var result : queryResp.getQueryResults()) {
+                        Object docIdObj = result.getEntity().get("doc_id");
+                        if (docIdObj != null) {
+                            docIds.add(String.valueOf(docIdObj));
+                        }
+                    }
+
+                    // 2. 删除这些文档
+                    if (!docIds.isEmpty()) {
+                        vectorStore.delete(docIds);
+                        log.info("已清除会话记忆，会话ID: {}, 删除文档数: {}", conversationId, docIds.size());
+                    } else {
+                        log.info("会话记忆为空，无需删除，会话ID: {}", conversationId);
+                    }
+                } else {
+                    log.info("未找到会话记忆，会话ID: {}", conversationId);
+                }
+            } else {
+                log.warn("无法获取 Milvus 客户端，跳过清除记忆");
+            }
+
+        } catch (Exception e) {
+            log.error("清除会话记忆失败，会话ID: {}", conversationId, e);
+            throw new RuntimeException("清除会话记忆失败: " + e.getMessage(), e);
+        }
     }
 
     /**
-     * 获取对话历史
+     * 清除用户在指定会话的对话历史（从数据库中删除）
+     *
+     * @param botId 机器人ID
+     * @param conversationId 会话ID
+     * @return 删除的消息数量
+     */
+    public int clearConversationHistory(String botId, String conversationId) {
+        log.info("清除对话历史，botId: {}, conversationId: {}", botId, conversationId);
+
+        try {
+            Long userId = getCurrentUserId();
+
+            // 查询该会话的所有消息
+            List<AiMessage> messages = aiMessageMapper.selectList(
+                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<AiMessage>()
+                            .eq(AiMessage::getUserId, userId)
+                            .eq(botId != null, AiMessage::getBotId, botId)
+                            .apply("conversation_id = {0}", conversationId)
+            );
+
+            // 删除这些消息
+            int count = 0;
+            for (AiMessage message : messages) {
+                aiMessageMapper.deleteById(message.getId());
+                count++;
+            }
+
+            log.info("已清除对话历史，删除消息数: {}", count);
+            return count;
+
+        } catch (Exception e) {
+            log.error("清除对话历史失败", e);
+            throw new RuntimeException("清除对话历史失败: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 获取对话历史（按功能类型）
+     * 该接口用于按功能类型查询历史（兼容旧接口）
      *
      * @param functionType 功能类型
      * @param limit        限制数量
      * @return 消息列表
      */
     public List<AiMessage> getHistoryMessages(String functionType, int limit) {
-        return getMarketingHistory(null, limit);
+        Long userId = getCurrentUserId();
+        // 按 functionType 查询（该接口设计为按功能类型共享历史）
+        return aiMessageMapper.selectRecentByUserIdAndFunctionType(userId, functionType, limit);
     }
 
     /**
@@ -534,7 +674,9 @@ public class ChatService {
      * @return 清除的消息数量
      */
     public int clearHistory(String functionType) {
-        List<AiMessage> messages = getMarketingHistory(null, 1000);
+        Long userId = getCurrentUserId();
+        // 按functionType查询并删除（该功能类型下所有bot的历史）
+        List<AiMessage> messages = aiMessageMapper.selectRecentByUserIdAndFunctionType(userId, functionType, 1000);
         int count = 0;
         for (AiMessage message : messages) {
             aiMessageMapper.deleteById(message.getId());
@@ -543,4 +685,307 @@ public class ChatService {
         log.info("清除对话历史成功, functionType: {}, count: {}", functionType, count);
         return count;
     }
+
+    /**
+     * 清除指定bot的对话历史
+     *
+     * @param botId 机器人ID
+     * @return 清除的消息数量
+     */
+    public int clearHistoryByBotId(String botId) {
+        Long userId = getCurrentUserId();
+        // 按botId查询并删除（该bot的独立历史）
+        List<AiMessage> messages = aiMessageMapper.selectRecentByUserIdAndBotId(userId, botId, 1000);
+        int count = 0;
+        for (AiMessage message : messages) {
+            aiMessageMapper.deleteById(message.getId());
+            count++;
+        }
+        log.info("清除bot对话历史成功, botId: {}, count: {}", botId, count);
+        return count;
+    }
+
+    /**
+     * Agent 模式流式聊天
+     * 调用Graph工作流，发送思考步骤到前端
+     */
+    private void doAgentStreamChat(SseEmitter emitter, ChatRequest request,
+                                    String conversationId, String userId, Long userIdLong) {
+        try {
+            // 根据功能类型选择处理方式
+            String functionType = request.getFunctionType();
+            boolean isMarketingAssistant = "MARKETING_ASSISTANT".equals(functionType) ||
+                                           "MATERIAL_OPTIMIZE".equals(functionType);
+
+            if (isMarketingAssistant) {
+                // 使用营销策略Agent工作流
+                executeMarketingAgentWorkflow(emitter, request, conversationId, userId, userIdLong);
+            } else {
+                // 其他Agent模式使用简化流程
+                executeSimpleAgentWorkflow(emitter, request, conversationId, userId, userIdLong);
+            }
+
+        } catch (Exception e) {
+            log.error("Agent流式聊天异常，会话ID: {}, 错误: {}", conversationId, e.getMessage(), e);
+            try {
+                emitter.send(SseEmitter.event()
+                        .data(StreamChunkResponse.error(e.getMessage()))
+                        .name("error"));
+            } catch (IOException ioException) {
+                log.error("发送异常消息失败: {}", ioException.getMessage());
+            }
+            emitter.completeWithError(e);
+        } finally {
+            clearUserContext();
+        }
+    }
+
+    /**
+     * 执行营销策略Agent工作流（使用Graph）
+     */
+    private void executeMarketingAgentWorkflow(SseEmitter emitter, ChatRequest request,
+                                                String conversationId, String userId, Long userIdLong) throws Exception {
+        log.info("执行营销策略Agent工作流，功能类型: {}", request.getFunctionType());
+
+        // 1. 发送开始思考
+        sendThinkingStep(emitter, 0, "开始分析", "正在理解您的需求...");
+
+        // 2. 编译graph
+        var compiledGraph = marketingStrategyAgent.runMarketingStrategyAssistant();
+
+        // 3. 准备初始状态
+        Map<String, Object> initialState = new HashMap<>();
+        initialState.put("input", request.getMessage());
+
+        // 4. 发送信息提取思考步骤
+        sendThinkingStep(emitter, 1, "信息提取", "正在分析并提取产品信息...");
+
+        // 5. 执行graph
+        var finalStateOptional = compiledGraph.invoke(initialState);
+
+        // 检查是否有结果
+        if (finalStateOptional.isEmpty()) {
+            emitter.send(SseEmitter.event()
+                    .data(StreamChunkResponse.error("工作流执行失败"))
+                    .name("error"));
+            emitter.complete();
+            return;
+        }
+
+        OverAllState finalState = finalStateOptional.get();
+
+        // 6. 检查是否需要更多信息
+        if (marketingStrategyAgent.isNeedMoreInfo(finalState)) {
+            String promptMessage = marketingStrategyAgent.getPromptMessage(finalState);
+
+            // 发送需要更多信息的通知
+            sendThinkingStep(emitter, 2, "需要补充信息", "信息不完整，请补充以下内容");
+            sendThinkingCompleted(emitter);
+
+            // 发送提示消息
+            StreamChunkResponse response = StreamChunkResponse.content(
+                "\n" + promptMessage + "\n\n*请补充以上信息以便我更好地为您服务*"
+            );
+            emitter.send(SseEmitter.event().data(response).name("message"));
+
+            emitter.send(SseEmitter.event()
+                    .data(StreamChunkResponse.end(conversationId))
+                    .name("end"));
+            emitter.complete();
+            return;
+        }
+
+        // 7. 检查是否验证失败
+        if (marketingStrategyAgent.isValidationFailed(finalState)) {
+            String errorMessage = marketingStrategyAgent.getValidationErrorMessage(finalState);
+
+            sendThinkingCompleted(emitter);
+
+            StreamChunkResponse response = StreamChunkResponse.content(
+                "抱歉，" + (errorMessage != null ? errorMessage : "信息验证失败")
+            );
+            emitter.send(SseEmitter.event().data(response).name("message"));
+
+            emitter.send(SseEmitter.event()
+                    .data(StreamChunkResponse.end(conversationId))
+                    .name("end"));
+            emitter.complete();
+            return;
+        }
+
+        // 8. 信息验证通过，继续执行流程
+        sendThinkingStep(emitter, 2, "信息确认", "产品信息已确认，开始分析...");
+
+        // 9. 市场分析
+        if (finalState.value("market_analysis").isPresent()) {
+            sendThinkingStep(emitter, 3, "市场分析", "正在分析市场环境、竞争态势和目标受众...");
+        }
+
+        // 10. 策略规划
+        if (finalState.value("marketing_strategy").isPresent()) {
+            sendThinkingStep(emitter, 4, "策略制定", "正在制定营销策略和行动计划...");
+        }
+
+        // 11. 内容生成
+        if (finalState.value("marketing_content").isPresent()) {
+            sendThinkingStep(emitter, 5, "内容生成", "正在生成营销内容和创意文案...");
+        }
+
+        // 12. 策略评估
+        Integer score = marketingStrategyAgent.getFinalScore(finalState);
+        String feedback = marketingStrategyAgent.getFeedback(finalState);
+
+        sendThinkingStep(emitter, 6, "策略评估",
+            "策略评分: " + score + "/100" + (feedback != null ? " - " + feedback.substring(0, Math.min(50, feedback.length())) : ""));
+
+        // 13. 发送思考完成
+        sendThinkingCompleted(emitter);
+
+        // 14. 构建最终结果
+        StringBuilder resultText = new StringBuilder();
+        resultText.append("## 营销策略生成完成！\n\n");
+
+        String marketAnalysis = marketingStrategyAgent.getMarketAnalysis(finalState);
+        String marketingStrategy = marketingStrategyAgent.getMarketingStrategy(finalState);
+        String marketingContent = marketingStrategyAgent.getMarketingContent(finalState);
+
+        if (marketAnalysis != null && !marketAnalysis.isEmpty()) {
+            resultText.append("### 市场分析\n").append(marketAnalysis).append("\n\n");
+        }
+
+        if (marketingStrategy != null && !marketingStrategy.isEmpty()) {
+            resultText.append("### 营销策略\n").append(marketingStrategy).append("\n\n");
+        }
+
+        if (marketingContent != null && !marketingContent.isEmpty()) {
+            resultText.append("### 营销内容\n").append(marketingContent).append("\n\n");
+        }
+
+        resultText.append("### 策略评分\n").append(score).append("/100\n");
+
+        if (feedback != null && !feedback.isEmpty()) {
+            resultText.append("\n### 评估意见\n").append(feedback);
+        }
+
+        // 15. 流式发送最终结果
+        String content = resultText.toString();
+        int chunkSize = 30;
+        for (int i = 0; i < content.length(); i += chunkSize) {
+            int end = Math.min(i + chunkSize, content.length());
+            String chunk = content.substring(i, end);
+
+            StreamChunkResponse response = StreamChunkResponse.content(chunk);
+            emitter.send(SseEmitter.event()
+                    .data(response)
+                    .name("message"));
+
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+
+        // 16. 保存消息
+        if (isMarketingMode(request)) {
+            saveMessages(request, conversationId, content, userIdLong);
+        }
+
+        // 17. 发送结束标记
+        emitter.send(SseEmitter.event()
+                .data(StreamChunkResponse.end(conversationId))
+                .name("end"));
+        emitter.complete();
+
+        log.info("营销Agent工作流完成，会话ID: {}", conversationId);
+    }
+
+    /**
+     * 执行简化Agent工作流（非营销策略Agent）
+     */
+    private void executeSimpleAgentWorkflow(SseEmitter emitter, ChatRequest request,
+                                             String conversationId, String userId, Long userIdLong) throws Exception {
+        // 定义思考步骤
+        String[][] thinkingSteps = {
+                {"理解问题", "分析用户需求"},
+                {"分析推理", "深度思考分析"},
+                {"生成回答", "组织输出内容"}
+        };
+
+        // 1. 发送思考步骤
+        for (int i = 0; i < thinkingSteps.length; i++) {
+            sendThinkingStep(emitter, i, thinkingSteps[i][0], thinkingSteps[i][1]);
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        // 2. 发送思考完成
+        sendThinkingCompleted(emitter);
+
+        // 3. 构建Prompt并获取AI响应
+        Prompt prompt = buildPrompt(request, userId, conversationId, userIdLong);
+        ChatClient client = chooseClient(request);
+
+        // 获取完整响应
+        String content = client.prompt(prompt)
+                .call()
+                .content();
+
+        // 4. 流式发送内容
+        int chunkSize = 25;
+        for (int i = 0; i < content.length(); i += chunkSize) {
+            int end = Math.min(i + chunkSize, content.length());
+            String chunk = content.substring(i, end);
+
+            StreamChunkResponse response = StreamChunkResponse.content(chunk);
+            emitter.send(SseEmitter.event()
+                    .data(response)
+                    .name("message"));
+
+            try {
+                Thread.sleep(25);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+
+        // 5. 保存消息
+        if (isMarketingMode(request)) {
+            saveMessages(request, conversationId, content, userIdLong);
+        }
+
+        // 6. 发送结束标记
+        emitter.send(SseEmitter.event()
+                .data(StreamChunkResponse.end(conversationId))
+                .name("end"));
+        emitter.complete();
+
+        log.info("简化Agent工作流完成，会话ID: {}, 内容长度: {}", conversationId, content.length());
+    }
+
+    /**
+     * 发送思考步骤到前端
+     */
+    private void sendThinkingStep(SseEmitter emitter, int index, String title, String description) throws IOException {
+        StreamChunkResponse thinkingResponse = StreamChunkResponse.thinking(index, title, description);
+        emitter.send(SseEmitter.event()
+                .data(thinkingResponse)
+                .name("message"));
+    }
+
+    /**
+     * 发送思考完成通知
+     */
+    private void sendThinkingCompleted(SseEmitter emitter) throws IOException {
+        StreamChunkResponse thinkingCompleted = StreamChunkResponse.thinkingCompleted();
+        emitter.send(SseEmitter.event()
+                .data(thinkingCompleted)
+                .name("message"));
+    }
+
 }

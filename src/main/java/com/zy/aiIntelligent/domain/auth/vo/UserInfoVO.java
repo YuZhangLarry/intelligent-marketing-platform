@@ -52,9 +52,14 @@ public class UserInfoVO {
     private String phone;
 
     /**
-     * 头像
+     * 头像文件ID
      */
-    private String avatar;
+    private Long avatar;
+
+    /**
+     * 头像URL（完整访问路径）
+     */
+    private String avatarUrl;
 
     /**
      * 用户状态

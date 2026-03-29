@@ -174,15 +174,20 @@ public class LocalFileStorageService implements FileStorageService {
         List<String> allowedExtensions;
         switch (category.toLowerCase()) {
             case "images":
+            case "image":
+            case "avatar":
                 allowedExtensions = IMAGE_EXTENSIONS;
                 break;
             case "videos":
+            case "video":
                 allowedExtensions = VIDEO_EXTENSIONS;
                 break;
             case "audios":
+            case "audio":
                 allowedExtensions = AUDIO_EXTENSIONS;
                 break;
             case "documents":
+            case "document":
                 allowedExtensions = DOCUMENT_EXTENSIONS;
                 break;
             default:

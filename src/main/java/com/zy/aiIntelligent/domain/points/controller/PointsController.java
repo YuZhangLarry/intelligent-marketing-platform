@@ -2,14 +2,24 @@ package com.zy.aiIntelligent.domain.points.controller;
 
 import com.zy.aiIntelligent.domain.auth.service.TokenService;
 import com.zy.aiIntelligent.domain.points.entities.Points;
+import com.zy.aiIntelligent.domain.points.entities.PointsHistory;
+import com.zy.aiIntelligent.domain.points.enums.PointsSource;
+import com.zy.aiIntelligent.domain.points.enums.PointsType;
 import com.zy.aiIntelligent.domain.points.services.PointsService;
+import com.zy.aiIntelligent.domain.points.vo.PointsHistoryVO;
 import com.zy.aiIntelligent.domain.points.vo.PointsVO;
+import com.zy.aiIntelligent.domain.points.vo.RechargePackageVO;
+import com.zy.aiIntelligent.domain.points.vo.RechargeRequest;
+import com.zy.aiIntelligent.domain.points.vo.RechargeResponse;
+import com.zy.aiIntelligent.shared.result.PageResult;
 import com.zy.aiIntelligent.shared.result.Result;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * 积分控制器
@@ -58,8 +68,8 @@ public class PointsController {
     @GetMapping("/check-in/status")
     public Result<Boolean> checkCheckInStatus() {
         Long userId = tokenService.getUserId();
-        // 通过查询今日积分记录判断
-        return Result.success(false);
+        boolean hasCheckedIn = pointsService.hasCheckedInToday(userId);
+        return Result.success(hasCheckedIn);
     }
 
     /**
@@ -83,6 +93,85 @@ public class PointsController {
                 .nextLevelExp(nextLevelExp)
                 .levelProgress(levelProgress)
                 .createdAt(points.getCreatedAt())
+                .build();
+    }
+
+    /**
+     * 获取充值套餐列表
+     *
+     * @return 套餐列表
+     */
+    @GetMapping("/packages")
+    public Result<List<RechargePackageVO>> getRechargePackages() {
+        List<RechargePackageVO> packages = pointsService.getRechargePackages();
+        return Result.success(packages);
+    }
+
+    /**
+     * 积分充值
+     *
+     * @param request 充值请求
+     * @return 充值结果
+     */
+    @PostMapping("/recharge")
+    public Result<RechargeResponse> recharge(@Valid @RequestBody RechargeRequest request) {
+        Long userId = tokenService.getUserId();
+        RechargeResponse response = pointsService.recharge(userId, request.getPackageId(), request.getPaymentMethod());
+        return Result.success("充值成功", response);
+    }
+
+    // ==================== 积分记录相关接口 ====================
+
+    /**
+     * 获取当前用户支出记录列表
+     *
+     * @param page 页码（从0开始，默认0）
+     * @param size 每页大小（默认10）
+     * @return 支出记录列表
+     */
+    @GetMapping("/expense/records")
+    public Result<PageResult<PointsHistoryVO>> getExpenseRecords(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        Long userId = tokenService.getUserId();
+        List<PointsHistory> records = pointsService.getExpenseRecords(userId, page, size);
+        Long total = pointsService.getExpenseRecordCount(userId);
+        return Result.success(PageResult.of(
+                records.stream().map(this::convertToHistoryVO).toList(),
+                total, page, size
+        ));
+    }
+
+    /**
+     * 获取当前用户总支出积分
+     *
+     * @return 总支出积分
+     */
+    @GetMapping("/expense/total")
+    public Result<Integer> getTotalExpensePoints() {
+        Long userId = tokenService.getUserId();
+        Integer total = pointsService.getTotalExpensePoints(userId);
+        return Result.success(total);
+    }
+
+    /**
+     * 转换为HistoryVO
+     */
+    private PointsHistoryVO convertToHistoryVO(PointsHistory history) {
+        return PointsHistoryVO.builder()
+                .id(history.getId())
+                .userId(history.getUserId())
+                .type(history.getType())
+                .typeDesc(PointsType.fromCode(history.getType()).getDescription())
+                .source(history.getSource())
+                .sourceDesc(PointsSource.fromCode(history.getSource()).getDescription())
+                .amount(history.getAmount())
+                .beforeBalance(history.getBeforeBalance())
+                .afterBalance(history.getAfterBalance())
+                .refId(history.getRefId())
+                .refType(history.getRefType())
+                .remark(history.getRemark())
+                .createdAt(history.getCreatedAt())
                 .build();
     }
 }

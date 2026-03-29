@@ -193,22 +193,11 @@ const handleLogin = async () => {
 
   loading.value = true
   try {
-    // 登录
+    // 登录（login 方法内部已处理跳转）
     await userStore.login({
       username: form.username,
       password: form.password
     })
-
-    // 获取完整的用户信息（包括角色和权限）
-    try {
-      await userStore.getUserInfo()
-    } catch (e) {
-      console.warn('获取用户信息失败，但不影响登录', e)
-    }
-
-    // 登录成功，跳转到目标页面或首页
-    const redirect = (route.query.redirect as string) || '/'
-    router.push(redirect)
   } catch (error: any) {
     errorMessage.value = error.response?.data?.message || error.message || '登录失败，请检查用户名和密码'
   } finally {

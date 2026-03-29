@@ -31,23 +31,7 @@ public enum FunctionType {
     /**
      * 智能营销素材生成 - 自动优化用户输入
      */
-    MATERIAL_OPTIMIZE("MATERIAL_OPTIMIZE", "智能营销素材生成", ModeType.AGENT),
-
-    // ==================== 创作模式 ====================
-    /**
-     * 营销海报生成 - 精美海报，一键生成
-     */
-    POSTER_GEN("POSTER_GEN", "营销海报生成", ModeType.CREATION),
-
-    /**
-     * 营销产品优化 - 智能优化产品卖点
-     */
-    PRODUCT_OPTIMIZE("PRODUCT_OPTIMIZE", "营销产品优化", ModeType.CREATION),
-
-    /**
-     * 营销视频生成 - 视频内容，智能创作
-     */
-    VIDEO_GEN("VIDEO_GEN", "营销视频生成", ModeType.CREATION);
+    MATERIAL_OPTIMIZE("MATERIAL_OPTIMIZE", "智能营销素材生成", ModeType.AGENT);
 
     @EnumValue
     @JsonValue

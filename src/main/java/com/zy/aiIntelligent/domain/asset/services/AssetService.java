@@ -30,16 +30,75 @@ public class AssetService {
     }
 
     /**
+     * 根据URL查询资产
+     */
+    public Asset getByUrl(String url) {
+        LambdaQueryWrapper<Asset> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Asset::getUrl, url);
+        return assetMapper.selectOne(wrapper);
+    }
+
+    /**
      * 分页查询用户资产
      */
-    public Page<Asset> getUserAssets(Long userId, Integer type, int page, int size) {
+    public List<Asset> getUserAssets(Long userId, Integer type, int page, int size) {
         LambdaQueryWrapper<Asset> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(Asset::getUserId, userId);
         if (type != null) {
             wrapper.eq(Asset::getType, type);
         }
         wrapper.orderByDesc(Asset::getCreatedAt);
-        return assetMapper.selectPage(new Page<>(page, size), wrapper);
+        wrapper.last("LIMIT " + size + " OFFSET " + (page * size));
+        return assetMapper.selectList(wrapper);
+    }
+
+    /**
+     * 获取用户资产统计 [文本数量, 图片数量, 视频数量, 音频数量]
+     */
+    public Long[] getUserAssetStats(Long userId) {
+        LambdaQueryWrapper<Asset> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Asset::getUserId, userId);
+
+        Long textCount = assetMapper.selectCount(wrapper.eq(Asset::getType, 1));
+        Long imageCount = assetMapper.selectCount(new LambdaQueryWrapper<Asset>()
+                .eq(Asset::getUserId, userId).eq(Asset::getType, 2));
+        Long videoCount = assetMapper.selectCount(new LambdaQueryWrapper<Asset>()
+                .eq(Asset::getUserId, userId).eq(Asset::getType, 3));
+        Long audioCount = assetMapper.selectCount(new LambdaQueryWrapper<Asset>()
+                .eq(Asset::getUserId, userId).eq(Asset::getType, 4));
+
+        return new Long[]{textCount, imageCount, videoCount, audioCount};
+    }
+
+    /**
+     * 更新资产信息
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void updateAsset(Long id, Long userId, String title) {
+        Asset asset = getById(id);
+        if (asset == null) {
+            throw new IllegalArgumentException("资产不存在");
+        }
+        if (!asset.getUserId().equals(userId)) {
+            throw new IllegalArgumentException("无权修改该资产");
+        }
+        asset.setTitle(title);
+        assetMapper.updateById(asset);
+        log.info("更新资产，id: {}, userId: {}, title: {}", id, userId, title);
+    }
+
+    /**
+     * 批量删除资产
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void batchDeleteAssets(Long userId, List<Long> assetIds) {
+        if (assetIds == null || assetIds.isEmpty()) {
+            return;
+        }
+        for (Long id : assetIds) {
+            deleteAsset(id, userId);
+        }
+        log.info("批量删除资产，userId: {}, count: {}", userId, assetIds.size());
     }
 
     /**

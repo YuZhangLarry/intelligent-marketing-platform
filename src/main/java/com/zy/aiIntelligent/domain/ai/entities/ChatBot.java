@@ -42,9 +42,9 @@ public class ChatBot {
     private String description;
 
     /**
-     * 机器人头像URL
+     * 头像文件ID，关联sys_file.id
      */
-    private String avatar;
+    private Long avatar;
 
     /**
      * 图标背景色（前端展示用）

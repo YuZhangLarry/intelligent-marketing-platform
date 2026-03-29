@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.time.LocalDateTime;
 
 /**
  * 文件上传下载控制器
@@ -103,11 +102,6 @@ public class FileController {
                     .type(assetType.getCode())
                     .title(file.getOriginalFilename())
                     .url(fileUrl)
-                    .fileSize(file.getSize())
-                    .status(1) // 已完成
-                    .deleted(false)
-                    .createdAt(LocalDateTime.now())
-                    .updatedAt(LocalDateTime.now())
                     .build();
             assetService.save(asset);
 
@@ -135,7 +129,7 @@ public class FileController {
     /**
      * 下载文件
      *
-     * @param filePath 文件相对路径（如：images/202403/xxx.jpg）
+     *
      * @return 文件内容
      */
     @GetMapping("/download/**")
@@ -231,6 +225,70 @@ public class FileController {
             return Result.success();
         }
         return Result.error("文件不存在或删除失败");
+    }
+
+    /**
+     * 访问文件（通用端点，用于头像等静态资源访问）
+     *
+     * @param request HttpServletRequest
+     * @return 文件内容
+     */
+    @GetMapping("/**")
+    public ResponseEntity<byte[]> getFile(HttpServletRequest request) {
+        try {
+            // 获取请求路径中的文件路径
+            String requestURI = request.getRequestURI();
+            // 去掉 /api/file/ 前缀
+            String filePath = requestURI.substring("/api/file/".length());
+
+            // 获取物理路径
+            String physicalPath = fileStorageService.getPhysicalPath("/api/file/" + filePath);
+            Path path = Paths.get(physicalPath);
+
+            if (!Files.exists(path)) {
+                log.warn("文件不存在: {}", physicalPath);
+                return ResponseEntity.notFound().build();
+            }
+
+            // 读取文件
+            byte[] fileContent = Files.readAllBytes(path);
+
+            // 获取Content-Type
+            String contentType = Files.probeContentType(path);
+            if (contentType == null) {
+                // 根据文件扩展名设置默认Content-Type
+                String fileName = path.getFileName().toString();
+                if (fileName.endsWith(".png")) {
+                    contentType = "image/png";
+                } else if (fileName.endsWith(".jpg") || fileName.endsWith(".jpeg")) {
+                    contentType = "image/jpeg";
+                } else if (fileName.endsWith(".gif")) {
+                    contentType = "image/gif";
+                } else if (fileName.endsWith(".webp")) {
+                    contentType = "image/webp";
+                } else if (fileName.endsWith(".svg")) {
+                    contentType = "image/svg+xml";
+                } else {
+                    contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
+                }
+            }
+
+            // 缓存控制：图片缓存1天，其他文件不缓存
+            if (contentType.startsWith("image/")) {
+                return ResponseEntity.ok()
+                        .contentType(MediaType.parseMediaType(contentType))
+                        .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
+                        .body(fileContent);
+            }
+
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(contentType))
+                    .body(fileContent);
+
+        } catch (IOException e) {
+            log.error("文件访问失败", e);
+            return ResponseEntity.internalServerError().build();
+        }
     }
 
     /**

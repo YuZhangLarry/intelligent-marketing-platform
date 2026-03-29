@@ -1,114 +1,122 @@
 <template>
   <div class="dashboard">
-    <!-- Stats Cards -->
-    <div class="stats-grid">
-      <div v-for="stat in stats" :key="stat.label" class="stat-card">
-        <div class="stat-icon" :style="{ background: stat.color }">
-          <component :is="stat.icon" />
-        </div>
-        <div class="stat-info">
-          <p class="stat-label">{{ stat.label }}</p>
-          <h3 class="stat-value">{{ stat.value }}</h3>
-          <p class="stat-change" :class="{ up: stat.change > 0, down: stat.change < 0 }">
-            <svg v-if="stat.change > 0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/>
-              <polyline points="17 6 23 6 23 12"/>
-            </svg>
-            <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/>
-              <polyline points="17 18 23 18 23 12"/>
-            </svg>
-            {{ Math.abs(stat.change) }}%
-          </p>
-        </div>
-      </div>
+    <!-- Loading State -->
+    <div v-if="loading" class="loading-container">
+      <div class="loading-spinner"></div>
+      <p>加载中...</p>
     </div>
 
-    <!-- Charts Row -->
-    <div class="charts-row">
-      <div class="chart-card">
-        <h3 class="chart-title">访问趋势</h3>
-        <div class="chart-placeholder">
-          <svg viewBox="0 0 400 200" class="chart-svg">
-            <defs>
-              <linearGradient id="chartGradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.3"/>
-                <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
-              </linearGradient>
-            </defs>
-            <path
-              d="M0 150 Q50 120 100 130 T200 100 T300 80 T400 60 L400 200 L0 200 Z"
-              fill="url(#chartGradient)"
-            />
-            <path
-              d="M0 150 Q50 120 100 130 T200 100 T300 80 T400 60"
-              fill="none"
-              stroke="#F59E0B"
-              stroke-width="2"
-            />
-          </svg>
+    <!-- Error State -->
+    <div v-else-if="error" class="error-container">
+      <p>{{ error }}</p>
+      <button @click="fetchData" class="retry-btn">重试</button>
+    </div>
+
+    <!-- Dashboard Content -->
+    <template v-else>
+      <!-- Stats Cards -->
+      <div class="stats-grid">
+        <div v-for="stat in statsCards" :key="stat.label" class="stat-card">
+          <div class="stat-icon" :style="{ background: stat.color }">
+            <component :is="stat.icon" />
+          </div>
+          <div class="stat-info">
+            <p class="stat-label">{{ stat.label }}</p>
+            <h3 class="stat-value">{{ stat.value }}</h3>
+            <p class="stat-change" :class="{ up: stat.change > 0, down: stat.change < 0, neutral: stat.change === 0 }">
+              <svg v-if="stat.change > 0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/>
+                <polyline points="17 6 23 6 23 12"/>
+              </svg>
+              <svg v-else-if="stat.change < 0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/>
+                <polyline points="17 18 23 18 23 12"/>
+              </svg>
+              <span>{{ stat.changeText }}</span>
+            </p>
+          </div>
         </div>
       </div>
 
-      <div class="chart-card">
-        <h3 class="chart-title">收入统计</h3>
-        <div class="chart-placeholder">
-          <svg viewBox="0 0 400 200" class="chart-svg">
-            <defs>
-              <linearGradient id="barGradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stop-color="#EF4444"/>
-                <stop offset="100%" stop-color="#F59E0B"/>
-              </linearGradient>
-            </defs>
-            <rect x="30" y="80" width="30" height="100" rx="4" fill="url(#barGradient)"/>
-            <rect x="90" y="60" width="30" height="120" rx="4" fill="url(#barGradient)"/>
-            <rect x="150" y="90" width="30" height="90" rx="4" fill="url(#barGradient)"/>
-            <rect x="210" y="50" width="30" height="130" rx="4" fill="url(#barGradient)"/>
-            <rect x="270" y="70" width="30" height="110" rx="4" fill="url(#barGradient)"/>
-            <rect x="330" y="40" width="30" height="140" rx="4" fill="url(#barGradient)"/>
-          </svg>
+      <!-- Charts Row -->
+      <div class="charts-row">
+        <div class="chart-card">
+          <h3 class="chart-title">用户增长趋势（近7日）</h3>
+          <div ref="userTrendChart" class="chart-container"></div>
+        </div>
+
+        <div class="chart-card">
+          <h3 class="chart-title">Token消耗趋势（近7日）</h3>
+          <div ref="tokenTrendChart" class="chart-container"></div>
         </div>
       </div>
-    </div>
 
-    <!-- Recent Orders -->
-    <div class="table-card">
-      <div class="table-header">
-        <h3 class="table-title">最近订单</h3>
-        <button class="view-all-btn">查看全部</button>
+      <!-- Second Charts Row -->
+      <div class="charts-row">
+        <div class="chart-card">
+          <h3 class="chart-title">充值趋势（近7日）</h3>
+          <div ref="rechargeTrendChart" class="chart-container"></div>
+        </div>
+
+        <div class="chart-card">
+          <h3 class="chart-title">Bot使用分布</h3>
+          <div ref="botUsageChart" class="chart-container"></div>
+        </div>
       </div>
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>订单号</th>
-            <th>用户</th>
-            <th>商品</th>
-            <th>金额</th>
-            <th>状态</th>
-            <th>时间</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="order in orders" :key="order.id">
-            <td>{{ order.id }}</td>
-            <td>{{ order.user }}</td>
-            <td>{{ order.product }}</td>
-            <td>{{ order.amount }}</td>
-            <td>
-              <span class="status-badge" :class="order.statusClass">{{ order.status }}</span>
-            </td>
-            <td>{{ order.time }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+
+      <!-- Third Charts Row -->
+      <div class="charts-row">
+        <div class="chart-card">
+          <h3 class="chart-title">资产类型分布</h3>
+          <div ref="assetTypeChart" class="chart-container"></div>
+        </div>
+
+        <div class="chart-card">
+          <h3 class="chart-title">积分来源分布</h3>
+          <div ref="pointsSourceChart" class="chart-container"></div>
+        </div>
+      </div>
+
+      <!-- Recent Activity Table -->
+      <div class="table-card">
+        <div class="table-header">
+          <h3 class="table-title">热门Bot排行</h3>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>排名</th>
+              <th>Bot名称</th>
+              <th>使用次数</th>
+              <th>占比</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(bot, index) in topBots" :key="index">
+              <td>
+                <span class="rank-badge" :class="{ top3: index < 3 }">{{ index + 1 }}</span>
+              </td>
+              <td>{{ bot.name }}</td>
+              <td>{{ formatNumber(bot.value) }}</td>
+              <td>{{ bot.percentage.toFixed(1) }}%</td>
+            </tr>
+            <tr v-if="topBots.length === 0">
+              <td colspan="4" class="empty-text">暂无数据</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { h } from 'vue'
+import { ref, onMounted, onUnmounted, computed, h } from 'vue'
+import * as echarts from 'echarts'
+import type { ECharts, EChartOption } from 'echarts'
+import { adminDashboardApi, type DashboardOverviewData, type DashboardStatsData, type NameValueData } from '@/shared/api'
 
-// Icon components using h function
+// Icon components
 const UsersIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
   h('path', { d: 'M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2' }),
   h('circle', { cx: 9, cy: 7, r: 4 })
@@ -123,50 +131,334 @@ const ActivityIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24
   h('polyline', { points: '22 12 18 12 15 21 9 3 6 12 2 12' })
 ])
 
-const CartIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
-  h('circle', { cx: 9, cy: 21, r: 1 }),
-  h('circle', { cx: 20, cy: 21, r: 1 }),
-  h('path', { d: 'M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6' })
+const AssetIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+  h('rect', { x: 3, y: 3, width: 7, height: 7 }),
+  h('rect', { x: 14, y: 3, width: 7, height: 7 }),
+  h('rect', { x: 14, y: 14, width: 7, height: 7 }),
+  h('rect', { x: 3, y: 14, width: 7, height: 7 })
 ])
 
-const stats = [
-  {
-    label: '总用户数',
-    value: '12,845',
-    change: 12.5,
-    color: 'linear-gradient(135deg, #F59E0B, #EF4444)',
-    icon: UsersIcon
-  },
-  {
-    label: '今日收入',
-    value: '¥32,450',
-    change: 8.2,
-    color: 'linear-gradient(135deg, #10B981, #34D399)',
-    icon: DollarIcon
-  },
-  {
-    label: '活跃用户',
-    value: '3,428',
-    change: -2.4,
-    color: 'linear-gradient(135deg, #3B82F6, #6366F1)',
-    icon: ActivityIcon
-  },
-  {
-    label: '总订单数',
-    value: '8,942',
-    change: 5.8,
-    color: 'linear-gradient(135deg, #8B5CF6, #A78BFA)',
-    icon: CartIcon
-  }
-]
+const MessageIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+  h('path', { d: 'M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z' })
+])
 
-const orders = [
-  { id: '#ORD-001', user: '张三', product: 'AI 绘画套餐', amount: '¥299', status: '已完成', statusClass: 'success', time: '10:30' },
-  { id: '#ORD-002', user: '李四', product: 'GPT-4 接口', amount: '¥199', status: '处理中', statusClass: 'warning', time: '10:25' },
-  { id: '#ORD-003', user: '王五', product: '月度会员', amount: '¥99', status: '已完成', statusClass: 'success', time: '10:18' },
-  { id: '#ORD-004', user: '赵六', product: 'AI 写作助手', amount: '¥159', status: '待支付', statusClass: 'pending', time: '10:05' },
-  { id: '#ORD-005', user: '钱七', product: '年度会员', amount: '¥999', status: '已完成', statusClass: 'success', time: '09:58' }
-]
+const TokenIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+  h('circle', { cx: 12, cy: 12, r: 10 }),
+  h('path', { d: 'M12 6v6l4 2' })
+])
+
+// State
+const loading = ref(true)
+const error = ref('')
+const dashboardData = ref<DashboardOverviewData | null>(null)
+
+// Chart refs
+const userTrendChart = ref<HTMLDivElement>()
+const tokenTrendChart = ref<HTMLDivElement>()
+const rechargeTrendChart = ref<HTMLDivElement>()
+const botUsageChart = ref<HTMLDivElement>()
+const assetTypeChart = ref<HTMLDivElement>()
+const pointsSourceChart = ref<HTMLDivElement>()
+
+// Chart instances
+let charts: ECharts[] = []
+
+// Computed stats cards
+const statsCards = computed(() => {
+  if (!dashboardData.value) return []
+  const stats = dashboardData.value.stats
+
+  return [
+    {
+      label: '总用户数',
+      value: formatNumber(stats.totalUsers),
+      change: stats.userGrowthRate,
+      changeText: `${stats.userGrowthRate >= 0 ? '+' : ''}${stats.userGrowthRate.toFixed(1)}%`,
+      color: 'linear-gradient(135deg, #F59E0B, #EF4444)',
+      icon: UsersIcon
+    },
+    {
+      label: '今日新增',
+      value: formatNumber(stats.todayNewUsers),
+      change: null,
+      changeText: '今日新增',
+      color: 'linear-gradient(135deg, #3B82F6, #6366F1)',
+      icon: UsersIcon
+    },
+    {
+      label: '活跃用户',
+      value: formatNumber(stats.activeUsers),
+      change: null,
+      changeText: 'DAU',
+      color: 'linear-gradient(135deg, #10B981, #34D399)',
+      icon: ActivityIcon
+    },
+    {
+      label: '今日对话',
+      value: formatNumber(stats.todayMessages),
+      change: null,
+      changeText: '今日消息',
+      color: 'linear-gradient(135deg, #8B5CF6, #A78BFA)',
+      icon: MessageIcon
+    },
+    {
+      label: 'Token消耗',
+      value: formatNumber(stats.todayTokens),
+      change: stats.tokenGrowthRate,
+      changeText: `${stats.tokenGrowthRate >= 0 ? '+' : ''}${stats.tokenGrowthRate.toFixed(1)}%`,
+      color: 'linear-gradient(135deg, #EC4899, #F472B6)',
+      icon: TokenIcon
+    },
+    {
+      label: '今日生成',
+      value: formatNumber(stats.todayAssets),
+      change: null,
+      changeText: '资产数量',
+      color: 'linear-gradient(135deg, #14B8A6, #2DD4BF)',
+      icon: AssetIcon
+    },
+    {
+      label: '今日充值',
+      value: `¥${stats.todayRecharge.toFixed(2)}`,
+      change: stats.rechargeGrowthRate,
+      changeText: `${stats.rechargeGrowthRate >= 0 ? '+' : ''}${stats.rechargeGrowthRate.toFixed(1)}%`,
+      color: 'linear-gradient(135deg, #F97316, #FB923C)',
+      icon: DollarIcon
+    },
+    {
+      label: '用户增长率',
+      value: `${stats.userGrowthRate >= 0 ? '+' : ''}${stats.userGrowthRate.toFixed(1)}%`,
+      change: null,
+      changeText: '较昨日',
+      color: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
+      icon: ActivityIcon
+    }
+  ]
+})
+
+const topBots = computed(() => {
+  if (!dashboardData.value) return []
+  return dashboardData.value.distributionData.botUsage.slice(0, 5)
+})
+
+// Format number
+function formatNumber(num: number): string {
+  if (num >= 10000) {
+    return (num / 10000).toFixed(1) + 'w'
+  } else if (num >= 1000) {
+    return (num / 1000).toFixed(1) + 'k'
+  }
+  return num.toString()
+}
+
+// Fetch data
+async function fetchData() {
+  loading.value = true
+  error.value = ''
+
+  try {
+    const response = await adminDashboardApi.getOverview()
+    dashboardData.value = response.data.data
+    await initCharts()
+  } catch (err: any) {
+    console.error('获取Dashboard数据失败:', err)
+    error.value = err.message || '获取数据失败，请稍后重试'
+  } finally {
+    loading.value = false
+  }
+}
+
+// Initialize charts
+async function initCharts() {
+  if (!dashboardData.value) return
+
+  // Dispose existing charts
+  disposeCharts()
+
+  const trend = dashboardData.value.trendData
+  const distribution = dashboardData.value.distributionData
+
+  // User trend chart
+  if (userTrendChart.value) {
+    const chart = echarts.init(userTrendChart.value)
+    charts.push(chart)
+    chart.setOption({
+      grid: { top: 10, right: 10, bottom: 20, left: 40 },
+      tooltip: { trigger: 'axis' },
+      xAxis: {
+        type: 'category',
+        data: trend.userTrend.map(d => d.date),
+        axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+        axisLabel: { color: 'rgba(255,255,255,0.6)' }
+      },
+      yAxis: {
+        type: 'value',
+        axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+        axisLabel: { color: 'rgba(255,255,255,0.6)' },
+        splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } }
+      },
+      series: [{
+        data: trend.userTrend.map(d => d.value),
+        type: 'line',
+        smooth: true,
+        lineStyle: { color: '#F59E0B', width: 2 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(245, 158, 11, 0.3)' },
+            { offset: 1, color: 'rgba(245, 158, 11, 0)' }
+          ])
+        }
+      }]
+    })
+  }
+
+  // Token trend chart
+  if (tokenTrendChart.value) {
+    const chart = echarts.init(tokenTrendChart.value)
+    charts.push(chart)
+    chart.setOption({
+      grid: { top: 10, right: 10, bottom: 20, left: 40 },
+      tooltip: { trigger: 'axis' },
+      xAxis: {
+        type: 'category',
+        data: trend.tokenTrend.map(d => d.date),
+        axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+        axisLabel: { color: 'rgba(255,255,255,0.6)' }
+      },
+      yAxis: {
+        type: 'value',
+        axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+        axisLabel: { color: 'rgba(255,255,255,0.6)', formatter: (v: number) => (v / 1000).toFixed(0) + 'k' },
+        splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } }
+      },
+      series: [{
+        data: trend.tokenTrend.map(d => d.value),
+        type: 'line',
+        smooth: true,
+        lineStyle: { color: '#EC4899', width: 2 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(236, 72, 153, 0.3)' },
+            { offset: 1, color: 'rgba(236, 72, 153, 0)' }
+          ])
+        }
+      }]
+    })
+  }
+
+  // Recharge trend chart
+  if (rechargeTrendChart.value) {
+    const chart = echarts.init(rechargeTrendChart.value)
+    charts.push(chart)
+    chart.setOption({
+      grid: { top: 10, right: 10, bottom: 20, left: 40 },
+      tooltip: { trigger: 'axis' },
+      xAxis: {
+        type: 'category',
+        data: trend.rechargeTrend.map(d => d.date),
+        axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+        axisLabel: { color: 'rgba(255,255,255,0.6)' }
+      },
+      yAxis: {
+        type: 'value',
+        axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+        axisLabel: { color: 'rgba(255,255,255,0.6)', formatter: (v: number) => '¥' + (v / 100).toFixed(0) },
+        splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } }
+      },
+      series: [{
+        data: trend.rechargeTrend.map(d => d.value),
+        type: 'bar',
+        itemStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: '#F97316' },
+            { offset: 1, color: '#FB923C' }
+          ]),
+          borderRadius: [4, 4, 0, 0]
+        }
+      }]
+    })
+  }
+
+  // Bot usage chart
+  if (botUsageChart.value) {
+    const chart = echarts.init(botUsageChart.value)
+    charts.push(chart)
+    chart.setOption({
+      tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+      series: [{
+        type: 'pie',
+        radius: ['40%', '70%'],
+        center: ['50%', '50%'],
+        data: distribution.botUsage.map(d => ({ name: d.name, value: d.value })),
+        label: { color: 'rgba(255,255,255,0.7)' },
+        labelLine: { lineStyle: { color: 'rgba(255,255,255,0.2)' } },
+        itemStyle: { borderRadius: 4, borderColor: '#1a1a2e', borderWidth: 2 }
+      }]
+    })
+  }
+
+  // Asset type chart
+  if (assetTypeChart.value) {
+    const chart = echarts.init(assetTypeChart.value)
+    charts.push(chart)
+    chart.setOption({
+      tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+      series: [{
+        type: 'pie',
+        radius: '60%',
+        center: ['50%', '50%'],
+        data: distribution.assetType.map(d => ({ name: d.name, value: d.value })),
+        label: { color: 'rgba(255,255,255,0.7)' },
+        labelLine: { lineStyle: { color: 'rgba(255,255,255,0.2)' } },
+        itemStyle: { borderRadius: 4, borderColor: '#1a1a2e', borderWidth: 2 }
+      }]
+    })
+  }
+
+  // Points source chart
+  if (pointsSourceChart.value) {
+    const chart = echarts.init(pointsSourceChart.value)
+    charts.push(chart)
+    const colors = ['#F59E0B', '#10B981', '#3B82F6', '#8B5CF6', '#EC4899']
+    chart.setOption({
+      tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+      series: [{
+        type: 'pie',
+        radius: ['50%', '70%'],
+        center: ['50%', '50%'],
+        data: distribution.pointsSource.filter(d => d.value > 0).map((d, i) => ({
+          name: d.name,
+          value: d.value,
+          itemStyle: { color: colors[i % colors.length] }
+        })),
+        label: { color: 'rgba(255,255,255,0.7)' },
+        labelLine: { lineStyle: { color: 'rgba(255,255,255,0.2)' } },
+        itemStyle: { borderRadius: 4, borderColor: '#1a1a2e', borderWidth: 2 }
+      }]
+    })
+  }
+}
+
+// Dispose charts
+function disposeCharts() {
+  charts.forEach(chart => chart.dispose())
+  charts = []
+}
+
+// Handle resize
+function handleResize() {
+  charts.forEach(chart => chart.resize())
+}
+
+onMounted(() => {
+  fetchData()
+  window.addEventListener('resize', handleResize)
+})
+
+onUnmounted(() => {
+  disposeCharts()
+  window.removeEventListener('resize', handleResize)
+})
 </script>
 
 <style scoped>
@@ -174,6 +466,48 @@ const orders = [
   display: flex;
   flex-direction: column;
   gap: 24px;
+}
+
+/* Loading State */
+.loading-container,
+.error-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+  gap: 16px;
+}
+
+.loading-spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid rgba(255, 255, 255, 0.1);
+  border-top-color: #F59E0B;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.error-container p {
+  color: #EF4444;
+}
+
+.retry-btn {
+  padding: 8px 16px;
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid #EF4444;
+  border-radius: 8px;
+  color: #EF4444;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.retry-btn:hover {
+  background: rgba(239, 68, 68, 0.3);
 }
 
 /* Stats Grid */
@@ -214,7 +548,7 @@ const orders = [
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 700;
   color: #fff;
   margin-bottom: 4px;
@@ -235,6 +569,10 @@ const orders = [
   color: #EF4444;
 }
 
+.stat-change.neutral {
+  color: rgba(255, 255, 255, 0.5);
+}
+
 /* Charts Row */
 .charts-row {
   display: grid;
@@ -253,19 +591,11 @@ const orders = [
   font-size: 16px;
   font-weight: 600;
   color: #fff;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
-.chart-placeholder {
-  height: 200px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.chart-svg {
-  width: 100%;
-  height: 100%;
+.chart-container {
+  height: 250px;
 }
 
 /* Table Card */
@@ -286,22 +616,6 @@ const orders = [
 .table-title {
   font-size: 16px;
   font-weight: 600;
-  color: #fff;
-}
-
-.view-all-btn {
-  padding: 8px 16px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.view-all-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
   color: #fff;
 }
 
@@ -330,27 +644,43 @@ const orders = [
   border-bottom: none;
 }
 
-.status-badge {
+.rank-badge {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
-  border-radius: 20px;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.7);
   font-size: 12px;
   font-weight: 500;
 }
 
-.status-badge.success {
-  background: rgba(16, 185, 129, 0.15);
-  color: #10B981;
+.rank-badge.top3 {
+  background: linear-gradient(135deg, #F59E0B, #EF4444);
+  color: #fff;
 }
 
-.status-badge.warning {
-  background: rgba(245, 158, 11, 0.15);
-  color: #F59E0B;
+.empty-text {
+  text-align: center;
+  color: rgba(255, 255, 255, 0.3);
+  padding: 20px;
 }
 
-.status-badge.pending {
-  background: rgba(107, 114, 128, 0.15);
-  color: #9CA3AF;
+@media (max-width: 1200px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .charts-row {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

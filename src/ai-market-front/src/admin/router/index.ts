@@ -8,6 +8,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '控制台' }
   },
   {
+    path: 'bots',
+    name: 'AdminBots',
+    component: () => import('@/admin/views/Bots.vue'),
+    meta: { title: '机器人管理' }
+  },
+  {
     path: 'users',
     name: 'AdminUsers',
     component: () => import('@/admin/views/Users.vue'),

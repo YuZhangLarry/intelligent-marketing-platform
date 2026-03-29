@@ -38,9 +38,9 @@ public class LoginVO {
     private String nickname;
 
     /**
-     * 头像
+     * 头像文件ID
      */
-    private String avatar;
+    private Long avatar;
 
     /**
      * Token有效期（秒）

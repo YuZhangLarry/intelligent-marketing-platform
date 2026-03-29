@@ -1,11 +1,9 @@
 <template>
   <div class="assets-page">
     <AppSidebar
-      v-model="activeNav"
-      :nav-items="navItems"
       :member-info="memberInfo"
-      @nav-click="handleNavClick"
-      @recharge="router.push('/recharge')"
+      :key="`sidebar-${userStore.userPoints}`"
+      @recharge="router.push('/points')"
     />
 
     <main class="main-content">
@@ -157,31 +155,12 @@
 <script setup lang="ts">
 import { ref, computed, h, onMounted, watch, type Component } from 'vue'
 import { useRouter } from 'vue-router'
-import { AppSidebar, UserDropdown, AssetTabs, AssetCard, AssetEmpty, type NavItem } from '@/components'
-import { assetApi, type AssetData as ApiAssetData } from '@/shared/api'
+import { AppSidebar, UserDropdown, AssetTabs, AssetCard, AssetEmpty } from '@/components'
+import { assetApi, authApi, type AssetData as ApiAssetData } from '@/shared/api'
+import { useUserStore } from '@/stores'
 
 const router = useRouter()
-
-// 图标组件
-const HomeLandingIcon: Component = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
-  h('path', { d: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' })
-])
-
-const HomeIcon: Component = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
-  h('rect', { x: '3', y: '11', width: '18', height: '10', rx: '2' }),
-  h('circle', { cx: '12', cy: '5', r: '2' }),
-  h('path', { d: 'M12 7v4' }),
-  h('line', { x1: '8', y1: '16', x2: '8', y2: '16' }),
-  h('line', { x1: '16', y1: '16', x2: '16', y2: '16' })
-])
-
-const SparkleIcon: Component = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
-  h('path', { d: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z' })
-])
-
-const FolderIcon: Component = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
-  h('path', { d: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z' })
-])
+const userStore = useUserStore()
 
 const TextIcon: Component = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
   h('path', { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' }),
@@ -201,14 +180,6 @@ const VideoIcon: Component = () => h('svg', { width: 18, height: 18, viewBox: '0
   h('rect', { x: '1', y: '5', width: '15', height: '14', rx: '2', ry: '2' })
 ])
 
-// 导航菜单
-const navItems: NavItem[] = [
-  { id: 'landing', label: '首页', icon: HomeLandingIcon },
-  { id: 'home', label: '灵感', icon: HomeIcon },
-  { id: 'generate', label: '生成', icon: SparkleIcon },
-  { id: 'assets', label: '资产', icon: FolderIcon }
-]
-
 // 标签页
 const tabs = [
   { id: 'text', label: '文案', icon: TextIcon },
@@ -217,13 +188,23 @@ const tabs = [
 ]
 
 // 会员信息（从API获取）
-const memberInfo = ref({
-  points: 0,
-  badge: '免费会员'
+// 从 userStore 计算会员信息
+const memberInfo = computed(() => {
+  const level = userStore.pointsInfo?.level || 1
+  return {
+    points: userStore.userPoints,
+    badge: getBadgeByLevel(level)
+  }
 })
 
+const getBadgeByLevel = (level: number) => {
+  if (level >= 10) return '钻石会员'
+  if (level >= 5) return '黄金会员'
+  if (level >= 3) return '白银会员'
+  return '免费会员'
+}
+
 // 状态
-const activeNav = ref('assets')
 const activeTab = ref('text')
 const selectedItems = ref<(number | string)[]>([])
 const loading = ref(false)
@@ -344,8 +325,8 @@ const loadAssets = async (reset = true) => {
       size: pageSize
     })
 
-    if (response.data?.code === 200) {
-      const data = response.data.data
+    if (response.code === 200) {
+      const data = response.data
       if (reset) {
         allAssets.value = data.records || []
       } else {
@@ -373,8 +354,8 @@ const loadStats = async () => {
   try {
     statsLoading.value = true
     const response = await assetApi.getStats()
-    if (response.data?.code === 200) {
-      stats.value = response.data.data || [0, 0, 0, 0]
+    if (response.code === 200) {
+      stats.value = response.data || [0, 0, 0, 0]
     }
   } catch (error) {
     console.error('加载统计失败:', error)
@@ -388,15 +369,6 @@ watch(activeTab, () => {
   selectedItems.value = []
   loadAssets(true)
 })
-
-// 导航处理
-const handleNavClick = (item: NavItem) => {
-  if (item.id === 'landing') {
-    router.push('/')
-  } else if (item.id === 'home' || item.id === 'generate') {
-    router.push('/market')
-  }
-}
 
 // 选择管理
 const toggleSelect = (id: number | string) => {
@@ -505,7 +477,7 @@ const closePreview = () => {
 
 // 初始化
 onMounted(async () => {
-  await Promise.all([loadAssets(), loadStats()])
+  await Promise.all([loadAssets(), loadStats(), userStore.getPointsInfo()])
 })
 </script>
 
@@ -513,7 +485,7 @@ onMounted(async () => {
 .assets-page {
   display: flex;
   height: 100vh;
-  background: #0a0a0a;
+  background: transparent;
   color: #fff;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zy.aiIntelligent.domain.ai.repositories.MarketingSessionMapper">
+
+    <resultMap id="BaseResultMap" type="com.zy.aiIntelligent.domain.ai.entities.MarketingSession">
+        <id column="id" property="id"/>
+        <result column="session_id" property="sessionId"/>
+        <result column="user_id" property="userId"/>
+        <result column="extracted_info" property="extractedInfo"/>
+        <result column="status" property="status"/>
+        <result column="workflow_result" property="workflowResult"/>
+        <result column="error_message" property="errorMessage"/>
+        <result column="deleted" property="deleted"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="expire_at" property="expireAt"/>
+    </resultMap>
+
+    <select id="selectActiveSessionsByUserId" resultMap="BaseResultMap">
+        SELECT * FROM marketing_session
+        WHERE user_id = #{userId}
+          AND deleted = false
+          AND (expire_at IS NULL OR expire_at > NOW())
+        ORDER BY created_at DESC
+        LIMIT 10
+    </select>
+
+    <update id="softDelete">
+        UPDATE marketing_session
+        SET deleted = true,
+            updated_at = NOW()
+        WHERE session_id = #{sessionId}
+          AND user_id = #{userId}
+    </update>
+
+    <delete id="deleteExpiredSessions">
+        DELETE FROM marketing_session
+        WHERE expire_at &lt; #{expireAt}
+           OR (deleted = true AND updated_at &lt; #{expireAt})
+    </delete>
+
+</mapper>

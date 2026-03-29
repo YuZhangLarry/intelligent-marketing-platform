@@ -82,16 +82,22 @@ const userRoutes: RouteRecordRaw[] = [
     meta: { title: 'AI 对话', requiresAuth: true }
   },
   {
+    path: '/create',
+    name: 'Create',
+    component: () => import('@/user/views/Create.vue'),
+    meta: { title: 'AI 创作', requiresAuth: true }
+  },
+  {
     path: '/assets',
     name: 'Assets',
     component: () => import('@/user/views/Assets.vue'),
     meta: { title: '我的素材', requiresAuth: true }
   },
   {
-    path: '/recharge',
-    name: 'Recharge',
-    component: () => import('@/user/views/Recharge.vue'),
-    meta: { title: '积分充值', requiresAuth: true }
+    path: '/points',
+    name: 'Points',
+    component: () => import('@/user/views/Points.vue'),
+    meta: { title: '积分中心', requiresAuth: true }
   },
   {
     path: '/profile',
@@ -108,7 +114,16 @@ const userRoutes: RouteRecordRaw[] = [
 ]
 
 // ==================== 管理端路由 ====================
+// 注意：具体路径必须放在父路径之前，否则会被父路径匹配
 const adminRoutes: RouteRecordRaw[] = [
+  // 管理端登录入口（必须放在 /admin 之前）
+  {
+    path: '/admin/login',
+    name: 'AdminLogin',
+    component: () => import('@/user/views/Login.vue'),
+    meta: { title: '管理员登录', requiresAuth: false }
+  },
+  // 管理端主路由
   {
     path: '/admin',
     component: () => import('@/admin/components/AdminLayout.vue'),
@@ -123,6 +138,12 @@ const adminRoutes: RouteRecordRaw[] = [
         name: 'AdminDashboard',
         component: () => import('@/admin/views/Dashboard.vue'),
         meta: { title: '控制台', requiresAuth: true, adminOnly: true }
+      },
+      {
+        path: 'bots',
+        name: 'AdminBots',
+        component: () => import('@/admin/views/Bots.vue'),
+        meta: { title: '机器人管理', requiresAuth: true, adminOnly: true }
       },
       {
         path: 'users',
@@ -155,13 +176,6 @@ const adminRoutes: RouteRecordRaw[] = [
         meta: { title: '系统设置', requiresAuth: true, adminOnly: true }
       }
     ]
-  },
-  // 管理端登录入口
-  {
-    path: '/admin/login',
-    name: 'AdminLogin',
-    component: () => import('@/user/views/Login.vue'),
-    meta: { title: '管理员登录', requiresAuth: false }
   }
 ]
 

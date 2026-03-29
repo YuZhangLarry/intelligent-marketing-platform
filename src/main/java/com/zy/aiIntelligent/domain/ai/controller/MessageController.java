@@ -82,7 +82,6 @@ public class MessageController {
             stats.put("totalTokens", messageService.getTotalTokens());
             stats.put("dialogueTokens", messageService.getTokensByMode(ModeType.DIALOGUE));
             stats.put("agentTokens", messageService.getTokensByMode(ModeType.AGENT));
-            stats.put("creationTokens", messageService.getTokensByMode(ModeType.CREATION));
             return Result.success(stats);
         } catch (Exception e) {
             log.error("获取Token统计失败", e);

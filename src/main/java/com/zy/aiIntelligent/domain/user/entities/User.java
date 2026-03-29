@@ -60,9 +60,9 @@ public class User {
     private String phone;
 
     /**
-     * 头像URL
+     * 头像文件ID，关联sys_file.id
      */
-    private String avatar;
+    private Long avatar;
 
     /**
      * 用户状态：1-正常，0-禁用，-1-锁定，-2-已删除

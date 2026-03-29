@@ -25,6 +25,7 @@ public class Demo {
     @Qualifier("milvusVectorV2")
     private MilvusVectorStoreV2 milvusVectorStoreV2;
     public void test(){
+        System.out.println("hello  world");
         System.out.println(apiKey);
         DashScopeApi dashScopeApi = DashScopeApi.builder()
                 .apiKey(apiKey)

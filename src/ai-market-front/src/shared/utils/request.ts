@@ -11,6 +11,9 @@ const message = {
 interface RequestConfig extends InternalAxiosRequestConfig {
   skipAuth?: boolean
   retry?: boolean
+  _retry?: boolean
+  _retryCount?: number
+  skipErrorNotification?: boolean  // 跳过错误提示，由组件自行处理
 }
 
 // 是否正在刷新token
@@ -73,6 +76,9 @@ async function handle401Error(error: AxiosError) {
       })
     })
   }
+
+  // 标记为已重试，防止无限循环
+  config._retry = true
 
   // 开始刷新token
   isRefreshing = true
@@ -142,10 +148,16 @@ service.interceptors.request.use(
         const userData = JSON.parse(userStoreStr)
         if (userData.token) {
           config.headers['Authorization'] = `Bearer ${userData.token}`
+        } else {
+          console.warn('Token不存在，用户数据:', userData)
         }
       } catch (e) {
         console.error('解析用户数据失败:', e)
+        // 清除无效数据
+        localStorage.removeItem('ai-market-user')
       }
+    } else {
+      console.warn('用户未登录，请求路径:', config.url)
     }
 
     // 添加时间戳防止缓存
@@ -168,6 +180,7 @@ service.interceptors.request.use(
 service.interceptors.response.use(
   (response: AxiosResponse) => {
     const res = response.data
+    const requestConfig = response.config as RequestConfig
 
     // 如果是文件下载等直接返回响应
     if (response.config.responseType === 'blob') {
@@ -185,24 +198,29 @@ service.interceptors.response.use(
         return Promise.reject(new Error(errorMsg))
       }
 
-      // 其他错误
-      showError(errorMsg)
+      // 其他错误（如果设置了跳过错误提示，则不显示）
+      if (!requestConfig.skipErrorNotification) {
+        showError(errorMsg)
+      }
       return Promise.reject(new Error(errorMsg))
     }
 
     return res
   },
   async (error: AxiosError) => {
-    const { response, message: errMsg } = error
+    const { response, message: errMsg, config } = error
+    const requestConfig = config as RequestConfig
 
     // 没有响应（网络错误、超时等）
     if (!response) {
-      if (errMsg?.includes('timeout')) {
-        showError('请求超时，请稍后重试')
-      } else if (errMsg?.includes('Network Error')) {
-        showError('网络连接失败，请检查网络')
-      } else {
-        showError('请求失败，请稍后重试')
+      if (!requestConfig.skipErrorNotification) {
+        if (errMsg?.includes('timeout')) {
+          showError('请求超时，请稍后重试')
+        } else if (errMsg?.includes('Network Error')) {
+          showError('网络连接失败，请检查网络')
+        } else {
+          showError('请求失败，请稍后重试')
+        }
       }
       return Promise.reject(error)
     }
@@ -212,27 +230,41 @@ service.interceptors.response.use(
     // 处理不同的HTTP状态码
     switch (status) {
       case 401:
+        // 检查是否已经重试过
+        if (requestConfig._retry) {
+          // 已经重试过，直接跳转登录页
+          clearAuthAndRedirect()
+          return Promise.reject(error)
+        }
         // 尝试刷新token或跳转登录页
         return handle401Error(error)
 
       case 403:
-        showError('没有权限访问此资源')
+        if (!requestConfig.skipErrorNotification) {
+          showError('没有权限访问此资源')
+        }
         break
 
       case 404:
-        showError('请求的资源不存在')
+        if (!requestConfig.skipErrorNotification) {
+          showError('请求的资源不存在')
+        }
         break
 
       case 500:
       case 502:
       case 503:
       case 504:
-        showError('服务器错误，请稍后重试')
+        if (!requestConfig.skipErrorNotification) {
+          showError('服务器错误，请稍后重试')
+        }
         break
 
       default:
-        const errorMsg = (data as any)?.message || error.message || '请求失败'
-        showError(errorMsg)
+        if (!requestConfig.skipErrorNotification) {
+          const errorMsg = (data as any)?.message || error.message || '请求失败'
+          showError(errorMsg)
+        }
     }
 
     return Promise.reject(error)

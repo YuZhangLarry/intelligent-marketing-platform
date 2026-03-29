@@ -87,17 +87,15 @@ public class AssetController {
     /**
      * 更新资产信息
      *
-     * @param id      资产ID
-     * @param title   标题
-     * @param content 内容
+     * @param id    资产ID
+     * @param title 标题
      * @return 成功响应
      */
     @PutMapping("/{id}")
     public Result<Void> updateAsset(@PathVariable Long id,
-                                     @RequestParam String title,
-                                     @RequestParam(required = false) String content) {
+                                     @RequestParam String title) {
         Long userId = tokenService.getUserId();
-        assetService.updateAsset(id, userId, title, content);
+        assetService.updateAsset(id, userId, title);
         return Result.success();
     }
 
@@ -140,18 +138,10 @@ public class AssetController {
                 .type(asset.getType())
                 .typeDesc(asset.getTypeEnum() != null ? asset.getTypeEnum().getDescription() : "")
                 .title(asset.getTitle())
-                .content(asset.getContent())
                 .url(asset.getUrl())
-                .thumbnailUrl(asset.getThumbnailUrl())
-                .fileSize(asset.getFileSize())
                 .width(asset.getWidth())
                 .height(asset.getHeight())
-                .duration(asset.getDuration())
                 .model(asset.getModel())
-                .tokensUsed(asset.getTokensUsed())
-                .status(asset.getStatus())
-                .statusDesc(asset.getStatusEnum() != null ? asset.getStatusEnum().getDescription() : "")
-                .errorMessage(asset.getErrorMessage())
                 .createdAt(asset.getCreatedAt())
                 .build();
     }

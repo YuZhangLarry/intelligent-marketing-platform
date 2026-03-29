@@ -1,9 +1,11 @@
 package com.zy.aiIntelligent.shared.result;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -68,6 +70,17 @@ public class PageResult<T> {
      * @return 空的分页结果
      */
     public static <T> PageResult<T> empty(Integer page, Integer size) {
-        return new PageResult<>(List.of(), 0L, page, size);
+        return new PageResult<>(new ArrayList<>(), 0L, page, size);
+    }
+
+    /**
+     * 从MyBatis-Plus的IPage创建分页结果
+     *
+     * @param iPage MyBatis-Plus分页结果
+     * @param <T>   数据类型
+     * @return 分页结果
+     */
+    public static <T> PageResult<T> of(IPage<T> iPage) {
+        return new PageResult<>(iPage.getRecords(), iPage.getTotal(), (int) iPage.getCurrent(), (int) iPage.getSize());
     }
 }

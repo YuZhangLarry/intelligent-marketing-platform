@@ -1,11 +1,19 @@
 <template>
-  <div id="app">
+  <div id="app" :class="{ 'user-page': !isAdminRoute }">
+    <template v-if="!isAdminRoute">
+      <MeteorBackground />
+    </template>
     <router-view />
   </div>
 </template>
 
 <script setup lang="ts">
-// App 根组件
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import { MeteorBackground } from '@/shared/components'
+
+const route = useRoute()
+const isAdminRoute = computed(() => route.path.startsWith('/admin'))
 </script>
 
 <style>
@@ -22,9 +30,12 @@
   color: #fff;
 }
 
+#app.user-page {
+  background: #0a0a0a url(/background.png) center / cover no-repeat fixed;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  background: #0a0a0a;
-  color: #fff;
+  background: transparent;
 }
 </style>

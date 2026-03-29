@@ -4,6 +4,7 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.zy.aiIntelligent.infrastructure.ai.image.ImageGenerationRequest;
 import com.zy.aiIntelligent.infrastructure.ai.image.ImageGenerationResponse;
 import com.zy.aiIntelligent.domain.ai.service.ImageService;
+import com.zy.aiIntelligent.domain.ai.service.PromptEnhancementService;
 import com.zy.aiIntelligent.shared.result.Result;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -35,10 +36,11 @@ import java.util.*;
 public class ImageController {
 
     private final ImageService imageService;
+    private final PromptEnhancementService promptEnhancementService;  // 新增
 
     @Operation(summary = "生成图片", description = "支持文生图和图生图")
     @PostMapping("/generate")
-    public Result<ImageGenerationResponse> generateImage(@Valid @RequestBody ImageGenerateRequest request) {
+    public Result<List<ImageGenerationResponse.ImageData>> generateImage(@Valid @RequestBody ImageGenerateRequest request) {
         // 转换请求参数
         ImageGenerationRequest genRequest = new ImageGenerationRequest();
         genRequest.setPrompt(request.getPrompt());
@@ -183,6 +185,27 @@ public class ImageController {
         styles.put("科技数码", "科技产品风格，时尚设计，现代科技美学");
         styles.put("旅游风景", "旅游摄影风格，风景优美，令人向往的目的地");
         return Result.success(styles);
+    }
+
+    @Operation(summary = "增强图片提示词", description = "使用AI优化用户输入的图片生成提示词")
+    @PostMapping("/enhance-prompt")
+    public Result<PromptEnhanceResponse> enhancePrompt(@Valid @RequestBody PromptEnhanceRequest request) {
+        // 检查登录
+        if (!StpUtil.isLogin()) {
+            return Result.error(401, "请先登录");
+        }
+
+        try {
+            String enhancedPrompt = promptEnhancementService.enhanceImagePrompt(request.getPrompt());
+
+            PromptEnhanceResponse response = new PromptEnhanceResponse();
+            response.setEnhancedPrompt(enhancedPrompt);
+
+            return Result.success(response);
+        } catch (Exception e) {
+            log.error("图片提示词增强失败", e);
+            return Result.error(500, "提示词增强失败: " + e.getMessage());
+        }
     }
 
     /**
@@ -353,5 +376,27 @@ public class ImageController {
         @Size(max = 500, message = "消息长度不能超过500字符")
         @Parameter(description = "用户消息", required = true)
         private String message;
+    }
+
+    /**
+     * 提示词增强请求DTO
+     */
+    @Data
+    public static class PromptEnhanceRequest {
+
+        @NotBlank(message = "提示词不能为空")
+        @Size(max = 2000, message = "提示词长度不能超过2000字符")
+        @Parameter(description = "原始提示词", required = true)
+        private String prompt;
+    }
+
+    /**
+     * 提示词增强响应DTO
+     */
+    @Data
+    public static class PromptEnhanceResponse {
+
+        @Parameter(description = "增强后的提示词")
+        private String enhancedPrompt;
     }
 }

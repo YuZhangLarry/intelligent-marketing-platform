@@ -24,5 +24,8 @@ export * from './directives'
 // 导出components
 export * from './components'
 
+// 导出config
+export * from './config'
+
 // 导出utils
 export * from './utils/request'

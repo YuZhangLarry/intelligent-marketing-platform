@@ -27,9 +27,24 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/user/views/Chat.vue')
   },
   {
+    path: '/agent',
+    name: 'AgentChat',
+    component: () => import('@/user/views/AgentChatView.vue')
+  },
+  {
+    path: '/create',
+    name: 'Create',
+    component: () => import('@/user/views/Create.vue')
+  },
+  {
     path: '/assets',
     name: 'Assets',
     component: () => import('@/user/views/Assets.vue')
+  },
+  {
+    path: '/points',
+    name: 'Points',
+    component: () => import('@/user/views/Points.vue')
   },
   {
     path: '/recharge',

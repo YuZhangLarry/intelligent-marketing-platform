@@ -1,5 +1,10 @@
 <template>
-  <div class="user-dropdown" @mouseenter="showDropdown = true" @mouseleave="showDropdown = false">
+  <div class="user-header">
+    <!-- 通知中心 -->
+    <NotificationCenter />
+
+    <!-- 用户下拉 -->
+    <div class="user-dropdown" @mouseenter="showDropdown = true" @mouseleave="showDropdown = false">
     <!-- 头像 -->
     <div class="user-avatar" :class="{ active: showDropdown }" @click="handleAvatarClick">
       <img :src="userInfo.avatar" :alt="userInfo.name">
@@ -100,12 +105,14 @@
       </div>
     </Transition>
   </div>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores'
+import NotificationCenter from './NotificationCenter.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -401,4 +408,12 @@ export default {
   opacity: 1;
   transform: translateY(0);
 }
+
+/* 用户头部容器 */
+.user-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 </style>
+

@@ -78,10 +78,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { ChatHeader, ChatWelcome, ChatMessage, ChatInput, UserDropdown, type Message } from '@/components'
-import { botApi } from '@/shared/api'
+import { ChatHeader, ChatWelcome, ChatMessage, ChatInput, UserDropdown, type Message, type ImageData } from '@/components'
+import { botApi, interactiveMarketingApi } from '@/shared/api'
 import { useUserStore } from '@/stores'
 
 const router = useRouter()
@@ -99,6 +99,11 @@ const messages = ref<Message[]>([])
 const botInfo = ref<any>(null)
 const conversationId = ref('')
 
+// Agent 模式状态
+const isAgentMode = computed(() => route.query.agent === 'marketing')
+const agentSessionId = ref('')
+const isProcessingAgent = ref(false)
+
 // 功能类型映射
 const functionTypeMap: Record<string, string> = {
   'strategy': 'STRATEGY_ANALYSIS',
@@ -108,10 +113,16 @@ const functionTypeMap: Record<string, string> = {
 const chatMode = computed(() => route.query.mode || 'strategy')
 
 const chatTitle = computed(() => {
+  if (isAgentMode.value) {
+    return '智能营销助手'
+  }
   return botInfo.value?.name || (chatMode.value === 'strategy' ? '营销策略分析' : '营销咨询顾问')
 })
 
 const chatDescription = computed(() => {
+  if (isAgentMode.value) {
+    return '告诉我您的产品和需求，我将为您制定完整的营销策略'
+  }
   return botInfo.value?.description || (
     chatMode.value === 'strategy'
       ? '已有产品？我来帮您分析营销策略'
@@ -120,6 +131,13 @@ const chatDescription = computed(() => {
 })
 
 const quickPrompts = computed(() => {
+  if (isAgentMode.value) {
+    return [
+      '帮我为新产品制定营销策略',
+      '分析我的营销方案有什么问题',
+      '帮我优化营销内容'
+    ]
+  }
   if (chatMode.value === 'strategy') {
     return [
       '如何制定新产品的市场推广策略？',
@@ -159,6 +177,12 @@ const checkLogin = () => {
 const loadBotInfo = async () => {
   if (!checkLogin()) return
 
+  // Agent 模式不需要加载机器人信息
+  if (isAgentMode.value) {
+    isLoading.value = false
+    return
+  }
+
   try {
     const functionType = functionTypeMap[chatMode.value] || 'STRATEGY_ANALYSIS'
     const response = await botApi.getByFunctionType(functionType) as any
@@ -172,6 +196,8 @@ const loadBotInfo = async () => {
 
 // 加载历史消息
 const loadHistory = async () => {
+  // Agent 模式不加载历史消息
+  if (isAgentMode.value) return
   if (!botInfo.value?.botId) return
 
   const token = getToken()
@@ -181,7 +207,9 @@ const loadHistory = async () => {
   }
 
   try {
-    const response = await fetch(`/api/ai/chat/history/${botInfo.value.botId}?limit=10`, {
+    // 按 botId 查询历史，每个bot有独立的历史消息
+    // 使用新的API路径 /api/ai/chat/bot/{botId}/history
+    const response = await fetch(`/api/ai/chat/bot/${botInfo.value.botId}/history?limit=10`, {
       headers: {
         'Authorization': `Bearer ${token}`
       }
@@ -205,7 +233,13 @@ const loadHistory = async () => {
 // 发送消息（流式）
 const sendMessage = async () => {
   const content = inputMessage.value.trim()
-  if (!content || isTyping.value) return
+  if (!content || isTyping.value || isProcessingAgent.value) return
+
+  // Agent 模式使用交互式营销助手
+  if (isAgentMode.value) {
+    await sendAgentMessage(content)
+    return
+  }
 
   // 检查登录状态
   if (!checkLogin()) return
@@ -222,7 +256,8 @@ const sendMessage = async () => {
 
   await scrollToBottom()
 
-  // 创建助手消息（用于流式更新）
+  // 创建助手消息索引（用于流式更新）
+  const assistantMsgIndex = messages.value.length
   const assistantMessage: Message = {
     id: (Date.now() + 1).toString(),
     role: 'assistant',
@@ -233,6 +268,9 @@ const sendMessage = async () => {
   isTyping.value = true
 
   await scrollToBottom()
+
+  // 使用本地变量累积内容，确保实时更新
+  let accumulatedContent = ''
 
   try {
     // 使用流式 API
@@ -267,6 +305,9 @@ const sendMessage = async () => {
     }
 
     let buffer = ''
+    let currentEventType = ''
+    let hasReceivedContent = false
+
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
@@ -276,33 +317,281 @@ const sendMessage = async () => {
       buffer = lines.pop() || ''
 
       for (const line of lines) {
-        if (line.startsWith('data:')) {
-          const data = line.slice(5).trim()
-          if (data === '[DONE]') continue
+        const trimmedLine = line.trim()
+
+        // 解析 event 类型
+        if (trimmedLine.startsWith('event:')) {
+          currentEventType = trimmedLine.slice(6).trim()
+          continue
+        }
+
+        // 解析 data 内容
+        if (trimmedLine.startsWith('data:')) {
+          const data = trimmedLine.slice(5).trim()
+          if (data === '[DONE]' || data === '') continue
 
           try {
             const parsed = JSON.parse(data)
-            if (parsed.type === 'message' || parsed.name === 'message') {
-              assistantMessage.content += parsed.data?.content || parsed.content || ''
-              await scrollToBottom()
-            } else if (parsed.type === 'end' || parsed.name === 'end') {
-              conversationId.value = parsed.data?.conversationId || parsed.conversationId || ''
-            } else if (parsed.type === 'error' || parsed.name === 'error') {
-              assistantMessage.content += '\n\n[出现错误，请重试]'
+
+            // 根据 event 类型处理
+            if (currentEventType === 'message' || currentEventType === '') {
+              // 处理不同类型的消息
+              const messageType = parsed.type || 'content'
+
+              if (messageType === 'thinking' && parsed.thinkingSteps) {
+                // 处理思考步骤
+                const steps = parsed.thinkingSteps
+                if (steps && steps.length > 0) {
+                  // 更新消息的思考步骤
+                  const currentSteps = messages.value[assistantMsgIndex].thinkingSteps || []
+                  const step = steps[0]
+
+                  // 更新或添加步骤
+                  if (parsed.currentStepIndex !== undefined) {
+                    currentSteps[parsed.currentStepIndex] = step
+                  } else {
+                    currentSteps.push(step)
+                  }
+
+                  messages.value[assistantMsgIndex] = {
+                    ...messages.value[assistantMsgIndex],
+                    thinkingSteps: [...currentSteps]
+                  }
+                }
+                await scrollToBottom()
+              } else if (messageType === 'thinking_completed') {
+                // 思考完成，标记所有步骤为已完成
+                const currentSteps = messages.value[assistantMsgIndex].thinkingSteps || []
+                currentSteps.forEach((step: any) => {
+                  if (step.status === 'active') {
+                    step.status = 'completed'
+                  }
+                })
+                messages.value[assistantMsgIndex] = {
+                  ...messages.value[assistantMsgIndex],
+                  thinkingSteps: [...currentSteps]
+                }
+                await scrollToBottom()
+              } else if (messageType === 'tool' && parsed.toolCalls) {
+                // 处理工具调用
+                const currentToolCalls = messages.value[assistantMsgIndex].toolCalls || []
+                currentToolCalls.push(...parsed.toolCalls)
+                messages.value[assistantMsgIndex] = {
+                  ...messages.value[assistantMsgIndex],
+                  toolCalls: [...currentToolCalls]
+                }
+                await scrollToBottom()
+              } else if (parsed.content) {
+                // 处理内容消息
+                if (!hasReceivedContent) {
+                  hasReceivedContent = true
+                  isTyping.value = false
+                }
+
+                accumulatedContent += parsed.content
+                messages.value[assistantMsgIndex] = {
+                  ...messages.value[assistantMsgIndex],
+                  content: accumulatedContent
+                }
+                await scrollToBottom()
+              }
+            } else if (currentEventType === 'end') {
+              // 处理结束消息
+              if (parsed.conversationId) {
+                conversationId.value = parsed.conversationId
+              }
+            } else if (currentEventType === 'error') {
+              // 处理错误消息
+              if (!hasReceivedContent) {
+                hasReceivedContent = true
+                isTyping.value = false
+              }
+              if (parsed.error) {
+                accumulatedContent += '\n\n[错误: ' + parsed.error + ']'
+              } else {
+                accumulatedContent += '\n\n[出现错误，请重试]'
+              }
+              messages.value[assistantMsgIndex] = {
+                ...messages.value[assistantMsgIndex],
+                content: accumulatedContent
+              }
             }
+
+            // 重置 event 类型
+            currentEventType = ''
           } catch (e) {
-            // 忽略解析错误
+            console.warn('解析 SSE 数据失败:', e, trimmedLine)
           }
         }
       }
     }
   } catch (error: any) {
     console.error('发送消息失败:', error)
-    assistantMessage.content = '抱歉，发生了错误：' + (error.message || '未知错误')
+    // 确保在错误时也隐藏 typing 动画
+    isTyping.value = false
+    messages.value[assistantMsgIndex] = {
+      ...messages.value[assistantMsgIndex],
+      content: '抱歉，发生了错误：' + (error.message || '未知错误')
+    }
   } finally {
+    // 确保无论如何都隐藏 typing 动画
     isTyping.value = false
     await scrollToBottom()
   }
+}
+
+// Agent 模式：发送交互式营销助手消息
+const sendAgentMessage = async (content: string) => {
+  if (!checkLogin()) return
+
+  isProcessingAgent.value = true
+
+  // 添加用户消息
+  const userMessage: Message = {
+    id: Date.now().toString(),
+    role: 'user',
+    content,
+    timestamp: Date.now()
+  }
+  messages.value.push(userMessage)
+  inputMessage.value = ''
+
+  await scrollToBottom()
+
+  // 创建助手消息索引
+  const assistantMsgIndex = messages.value.length
+  const assistantMessage: Message = {
+    id: (Date.now() + 1).toString(),
+    role: 'assistant',
+    content: '',
+    timestamp: Date.now()
+  }
+  messages.value.push(assistantMessage)
+  isTyping.value = true
+
+  await scrollToBottom()
+
+  try {
+    const response = await interactiveMarketingApi.chat({
+      sessionId: agentSessionId.value || undefined,
+      message: content
+    }) as any
+
+    isTyping.value = false
+
+    if (response.code === 200 && response.data) {
+      const { sessionId, reply, needMoreInfo, isCompleted, extractedInfo } = response.data
+
+      // 保存会话ID
+      if (sessionId) {
+        agentSessionId.value = sessionId
+      }
+
+      // 更新回复内容
+      messages.value[assistantMsgIndex] = {
+        ...messages.value[assistantMsgIndex],
+        content: reply || ''
+      }
+
+      // 如果需要更多信息，添加提示
+      if (needMoreInfo && extractedInfo) {
+        messages.value[assistantMsgIndex] = {
+          ...messages.value[assistantMsgIndex],
+          content: reply + '\n\n*请补充以上信息以便我更好地为您服务*'
+        }
+      }
+
+      // 如果已完成，开始轮询结果
+      if (isCompleted) {
+        await pollAgentResult(sessionId, assistantMsgIndex)
+      }
+    } else {
+      messages.value[assistantMsgIndex] = {
+        ...messages.value[assistantMsgIndex],
+        content: '抱歉，发生了错误：' + (response.message || '未知错误')
+      }
+    }
+  } catch (error: any) {
+    console.error('Agent 消息发送失败:', error)
+    isTyping.value = false
+    messages.value[assistantMsgIndex] = {
+      ...messages.value[assistantMsgIndex],
+      content: '抱歉，发生了错误：' + (error.message || '未知错误')
+    }
+  } finally {
+    isProcessingAgent.value = false
+    await scrollToBottom()
+  }
+}
+
+// 轮询 Agent 结果
+const pollAgentResult = async (sessionId: string, msgIndex: number) => {
+  const maxAttempts = 30 // 最多轮询30次（约30秒）
+  let attempts = 0
+
+  const poll = async () => {
+    try {
+      const response = await interactiveMarketingApi.getResult(sessionId) as any
+
+      if (response.code === 200 && response.data) {
+        const { status, marketingStrategy, marketingContent, marketAnalysis, score, feedback } = response.data
+
+        if (status === 'completed') {
+          // 显示完整结果
+          let resultText = '## 营销策略生成完成！\n\n'
+
+          if (marketAnalysis) {
+            resultText += '### 市场分析\n' + marketAnalysis + '\n\n'
+          }
+
+          if (marketingStrategy) {
+            resultText += '### 营销策略\n' + marketingStrategy + '\n\n'
+          }
+
+          if (marketingContent) {
+            resultText += '### 营销内容\n' + marketingContent + '\n\n'
+          }
+
+          if (score) {
+            resultText += `### 评分: ${score}/100\n`
+          }
+
+          if (feedback) {
+            resultText += '\n### 评估意见\n' + feedback
+          }
+
+          messages.value[msgIndex] = {
+            ...messages.value[msgIndex],
+            content: resultText
+          }
+          await scrollToBottom()
+          return
+        } else if (status === 'failed') {
+          messages.value[msgIndex] = {
+            ...messages.value[msgIndex],
+            content: '抱歉，营销策略生成失败：' + (response.data.error || '未知错误')
+          }
+          await scrollToBottom()
+          return
+        }
+
+        // 继续轮询
+        attempts++
+        if (attempts < maxAttempts) {
+          setTimeout(poll, 2000) // 每2秒轮询一次
+        } else {
+          messages.value[msgIndex] = {
+            ...messages.value[msgIndex],
+            content: messages.value[msgIndex].content + '\n\n*处理时间较长，请稍后手动刷新查看结果*'
+          }
+        }
+      }
+    } catch (error) {
+      console.error('轮询结果失败:', error)
+    }
+  }
+
+  setTimeout(poll, 2000) // 开始轮询
 }
 
 const handleQuickPrompt = (prompt: string) => {
@@ -322,7 +611,26 @@ onMounted(async () => {
   await loadHistory()
   isLoading.value = false
   await nextTick()
+
+  // 检查是否有初始消息（从搜索框等传递过来）
+  const initialMessage = route.query.message as string
+  if (initialMessage) {
+    inputMessage.value = initialMessage
+  }
+
   chatInputRef.value?.focus()
+})
+
+// 监听 chatMode 变化，重新加载 bot 信息和历史消息
+watch(chatMode, async () => {
+  if (!isAgentMode.value) {
+    // 清空当前消息
+    messages.value = []
+    conversationId.value = ''
+    // 重新加载 bot 信息和历史
+    await loadBotInfo()
+    await loadHistory()
+  }
 })
 
 onUnmounted(() => {
@@ -335,7 +643,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background: #0a0a0a;
+  background: transparent;
   position: relative;
   overflow: hidden;
 }

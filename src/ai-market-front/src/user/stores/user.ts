@@ -17,7 +17,8 @@ interface UserInfo {
   realName?: string
   email?: string
   phone?: string
-  avatar?: string
+  avatar?: number       // 头像文件ID
+  avatarUrl?: string    // 头像URL（可选，用于显示）
   roles?: string[]
   permissions?: string[]
   status?: number
@@ -112,7 +113,14 @@ export const useUserStore = defineStore('user', {
     },
 
     isAdmin: (state): boolean => {
-      return state.userInfo?.roles?.includes('ROLE_ADMIN') ?? false
+      const roles = state.userInfo?.roles || []
+      // 支持多种角色名称格式
+      return roles.some(r =>
+        r === 'ROLE_ADMIN' ||
+        r === 'ADMIN' ||
+        r === 'admin' ||
+        r?.includes('admin')
+      )
     },
 
     // 显示名称：优先使用昵称，然后是真实姓名，最后是用户名
@@ -123,7 +131,23 @@ export const useUserStore = defineStore('user', {
 
     // 用户头像
     userAvatar: (state): string => {
-      return state.userInfo?.avatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=default'
+      // 优先使用 avatarUrl（如果有）
+      if (state.userInfo?.avatarUrl) {
+        return state.userInfo.avatarUrl
+      }
+      // 如果用户有文件ID，构造文件访问URL
+      if (state.userInfo?.avatar) {
+        const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
+        return `${baseUrl}/file/${state.userInfo.avatar}`
+      }
+      // 默认头像：使用首字母生成的SVG Data URL
+      const name = state.userInfo?.nickname || state.userInfo?.username || 'U'
+      const initial = name.charAt(0).toUpperCase()
+      const colors = ['#667eea', '#764ba2', '#f093fb', '#f5576c', '#4facfe', '#00f2fe', '#43e97b', '#38f9d7']
+      const colorIndex = (name.charCodeAt(0) || 0) % colors.length
+      const bgColor = colors[colorIndex]
+      const svg = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='${bgColor}' width='100' height='100'/%3E%3Ctext x='50' y='50' font-size='50' text-anchor='middle' dy='.3em' fill='white' font-family='sans-serif'%3E${initial}%3C/text%3E%3C/svg%3E`
+      return svg
     },
 
     // 用户积分余额
@@ -142,7 +166,14 @@ export const useUserStore = defineStore('user', {
     },
 
     setPointsInfo(pointsInfo: PointsInfo | null): void {
-      this.pointsInfo = pointsInfo
+      // 确保响应式更新：先设置为null再赋值新值，或者使用Object.assign
+      // 这里直接赋值应该也能工作，但如果存在旧对象引用，Vue可能无法检测到变化
+      if (pointsInfo) {
+        // 创建新对象以确保Vue能检测到变化
+        this.pointsInfo = { ...pointsInfo }
+      } else {
+        this.pointsInfo = null
+      }
     },
 
     /**
@@ -163,21 +194,11 @@ export const useUserStore = defineStore('user', {
 
       const { token, userId, username, nickname, avatar } = response.data
 
-      // 先设置 token 和基本信息
+      // 先设置 token
       this.setToken(token)
-      this.setUserInfo({
-        id: userId,
-        username,
-        nickname,
-        avatar
-      })
 
-      // 获取完整的用户信息（包含角色）
-      try {
-        await this.getUserInfo()
-      } catch (e) {
-        console.warn('获取用户信息失败，但不影响登录', e)
-      }
+      // 获取完整的用户信息（包含角色）- 必须等待完成
+      await this.getUserInfo()
 
       // 登录成功后获取积分信息（非阻塞）
       this.getPointsInfo().catch(err => {
@@ -187,7 +208,7 @@ export const useUserStore = defineStore('user', {
       // 启动 token 有效期检查
       this.startTokenCheck()
 
-      // 处理跳转
+      // 处理跳转（此时userInfo和isAdmin已正确设置）
       this.handleLoginRedirect()
     },
 
@@ -240,6 +261,11 @@ export const useUserStore = defineStore('user', {
       if (response.code !== 200 || !response.data) {
         throw new Error(response.message || '获取用户信息失败')
       }
+
+      // 调试：打印用户信息
+      console.log('用户信息:', response.data)
+      console.log('用户角色:', response.data.roles)
+      console.log('是否为管理员:', response.data.roles?.includes('ROLE_ADMIN'))
 
       this.setUserInfo(response.data)
     },
@@ -296,10 +322,19 @@ export const useUserStore = defineStore('user', {
      * 获取用户积分信息
      */
     async getPointsInfo(): Promise<void> {
-      const response = await authApi.getMyPoints() as ApiResponse<PointsInfo>
+      try {
+        const response = await authApi.getMyPoints() as ApiResponse<PointsInfo>
 
-      if (response.code === 200 && response.data) {
-        this.setPointsInfo(response.data)
+        if (response.code === 200 && response.data) {
+          // 确保balance是数字类型（后端BigDecimal可能被序列化为各种类型）
+          const pointsData = response.data
+          if (typeof pointsData.balance !== 'number') {
+            pointsData.balance = Number(pointsData.balance) || 0
+          }
+          this.setPointsInfo(pointsData)
+        }
+      } catch (error) {
+        console.error('获取积分信息异常:', error)
       }
     },
 

@@ -11,7 +11,20 @@
       </svg>
     </div>
     <div class="message-content">
-      <div class="message-bubble" v-html="renderedContent"></div>
+      <!-- 图片渲染 -->
+      <div v-if="message.images && message.images.length > 0" class="message-images">
+        <ChatImage
+          v-for="(img, index) in message.images"
+          :key="index"
+          :image="img"
+          :show-info="true"
+          @regenerate="handleRegenerateImage(index)"
+          @download="handleDownloadImage"
+        />
+      </div>
+
+      <!-- 文本内容 -->
+      <div v-if="message.content" class="message-bubble" v-html="renderedContent"></div>
       <div class="message-time">{{ formattedTime }}</div>
     </div>
   </div>
@@ -19,16 +32,24 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import ChatImage from './ChatImage.vue'
+import type { ImageData } from './ChatImage.vue'
 
 export interface Message {
   id: string
   role: 'user' | 'assistant'
   content: string
   timestamp: number
+  images?: ImageData[]
 }
 
 const props = defineProps<{
   message: Message
+}>()
+
+const emit = defineEmits<{
+  regenerateImage: [index: number]
+  downloadImage: [data: ImageData]
 }>()
 
 const renderedContent = computed(() => {
@@ -45,6 +66,14 @@ const formattedTime = computed(() => {
   const minutes = date.getMinutes().toString().padStart(2, '0')
   return `${hours}:${minutes}`
 })
+
+const handleRegenerateImage = (index: number) => {
+  emit('regenerateImage', index)
+}
+
+const handleDownloadImage = (data: ImageData) => {
+  emit('downloadImage', data)
+}
 </script>
 
 <script lang="ts">
@@ -113,6 +142,10 @@ export default {
   font-size: 15px;
   line-height: 1.6;
   word-break: break-word;
+}
+
+.message-images {
+  margin-bottom: 8px;
 }
 
 .chat-message.assistant .message-bubble {

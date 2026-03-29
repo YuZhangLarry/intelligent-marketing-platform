@@ -90,4 +90,16 @@ public interface AiMessageMapper extends BaseMapper<AiMessage> {
     List<AiMessage> selectRecentByUserIdAndBotId(@Param("userId") Long userId,
                                                  @Param("botId") String botId,
                                                  @Param("limit") Integer limit);
+
+    /**
+     * 根据用户ID和功能类型查询最近的消息（用于同功能类型对话历史共享）
+     *
+     * @param userId       用户ID
+     * @param functionType 功能类型
+     * @param limit        限制数量（最近N条）
+     * @return 消息列表
+     */
+    List<AiMessage> selectRecentByUserIdAndFunctionType(@Param("userId") Long userId,
+                                                         @Param("functionType") String functionType,
+                                                         @Param("limit") Integer limit);
 }

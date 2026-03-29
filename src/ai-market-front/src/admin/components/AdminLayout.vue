@@ -141,8 +141,20 @@ const SettingsIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24
   h('path', { d: 'M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z' })
 ])
 
+const BotsIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+  h('path', { d: 'M12 8V4H8' }),
+  h('path', { d: 'M8 12h8' }),
+  h('path', { d: 'M16 12h2' }),
+  h('path', { d: 'M12 16H8' }),
+  h('path', { d: 'M8 16H6' }),
+  h('rect', { x: 4, y: 4, width: 16, height: 16, rx: 2 }),
+  h('circle', { cx: 9, cy: 9, r: 1 }),
+  h('circle', { cx: 15, cy: 15, r: 1 })
+])
+
 const menuItems = [
   { name: 'dashboard', path: 'dashboard', label: '控制台', icon: DashboardIcon },
+  { name: 'bots', path: 'bots', label: '机器人管理', icon: BotsIcon },
   { name: 'users', path: 'users', label: '用户管理', icon: UsersIcon },
   { name: 'orders', path: 'orders', label: '订单管理', icon: OrdersIcon },
   { name: 'products', path: 'products', label: '商品管理', icon: ProductsIcon },

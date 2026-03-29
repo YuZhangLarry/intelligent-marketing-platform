@@ -1,6 +1,9 @@
 package com.zy.aiIntelligent.domain.ai.controller;
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
+import com.alibaba.cloud.ai.graph.agent.Builder;
+import com.alibaba.cloud.ai.graph.agent.ReactAgent;
+import com.alibaba.cloud.ai.graph.agent.factory.AgentBuilderFactory;
 import com.zy.aiIntelligent.domain.ai.entities.AiMessage;
 import com.zy.aiIntelligent.domain.ai.enums.FunctionType;
 import com.zy.aiIntelligent.domain.ai.service.ChatService;
@@ -124,6 +127,55 @@ public class ChatController {
     // ==================== 营销对话专用接口 ====================
 
     /**
+     * 获取与指定机器人的对话历史（推荐使用）
+     *
+     * @param botId 机器人ID
+     * @param limit 限制数量（默认最近10条）
+     * @return 历史消息列表
+     */
+    @GetMapping("/bot/{botId}/history")
+    @SaCheckLogin
+    public Result<List<AiMessageVO>> getHistoryByBotId(
+            @PathVariable String botId,
+            @RequestParam(defaultValue = "10") Integer limit) {
+        try {
+            List<AiMessage> messages = chatService.getHistoryMessagesByBotId(botId, limit);
+
+            // 转换为VO
+            List<AiMessageVO> voList = messages.stream()
+                    .map(this::convertToVO)
+                    .collect(java.util.stream.Collectors.toList());
+
+            return Result.success(voList);
+
+        } catch (Exception e) {
+            return Result.error("获取历史消息失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 清除指定机器人的对话历史
+     *
+     * @param botId 机器人ID
+     * @return 清除的消息数量
+     */
+    @DeleteMapping("/bot/{botId}/history")
+    @SaCheckLogin
+    public Result<Map<String, Integer>> clearHistoryByBotId(@PathVariable String botId) {
+        try {
+            int count = chatService.clearHistoryByBotId(botId);
+
+            Map<String, Integer> result = new HashMap<>();
+            result.put("count", count);
+
+            return Result.success(result);
+
+        } catch (Exception e) {
+            return Result.error("清除历史消息失败: " + e.getMessage());
+        }
+    }
+
+    /**
      * 获取营销对话历史（根据功能类型）
      *
      * @param functionType 功能类型
@@ -141,39 +193,12 @@ public class ChatController {
             // 转换为VO
             List<AiMessageVO> voList = messages.stream()
                     .map(this::convertToVO)
-                    .toList();
+                    .collect(java.util.stream.Collectors.toList());
 
             return Result.success(voList);
 
         } catch (IllegalArgumentException e) {
             return Result.error("无效的功能类型: " + functionType);
-        }
-    }
-
-    /**
-     * 获取与指定机器人的对话历史（推荐使用）
-     *
-     * @param botId 机器人ID
-     * @param limit 限制数量（默认最近10条）
-     * @return 历史消息列表
-     */
-    @GetMapping("/history/{botId}")
-    @SaCheckLogin
-    public Result<List<AiMessageVO>> getHistoryByBotId(
-            @PathVariable String botId,
-            @RequestParam(defaultValue = "10") Integer limit) {
-        try {
-            List<AiMessage> messages = chatService.getHistoryMessagesByBotId(botId, limit);
-
-            // 转换为VO
-            List<AiMessageVO> voList = messages.stream()
-                    .map(this::convertToVO)
-                    .toList();
-
-            return Result.success(voList);
-
-        } catch (Exception e) {
-            return Result.error("获取历史消息失败: " + e.getMessage());
         }
     }
 
@@ -218,15 +243,8 @@ public class ChatController {
         agentFunctions.put("MARKETING_ASSISTANT", "智能营销助手");
         agentFunctions.put("MATERIAL_OPTIMIZE", "智能营销素材生成");
 
-        // 创作模式功能
-        Map<String, String> creationFunctions = new HashMap<>();
-        creationFunctions.put("POSTER_GEN", "营销海报生成");
-        creationFunctions.put("PRODUCT_OPTIMIZE", "营销产品优化");
-        creationFunctions.put("VIDEO_GEN", "营销视频生成");
-
         result.put("dialogue", dialogueFunctions);
         result.put("agent", agentFunctions);
-        result.put("creation", creationFunctions);
 
         return Result.success(result);
     }

@@ -117,6 +117,21 @@ public class MarketingService {
     private Map<String, Object> buildResult(OverAllState state) {
         Map<String, Object> result = new HashMap<>();
 
+        // 记录状态调试信息
+        log.debug("构建结果，flow_status={}, optimization_count={}",
+                state.value("flow_status").orElse("null"),
+                state.value("optimization_count").orElse("null"));
+
+        // 检查是否需要更多信息（人机交互）
+        if (marketingStrategyAgent.isNeedMoreInfo(state)) {
+            result.put("status", "need_more_info");
+            result.put("promptMessage", marketingStrategyAgent.getPromptMessage(state));
+            result.put("extractedInfo", marketingStrategyAgent.getExtractedInfoState(state));
+            result.put("message", "需要更多信息");
+            log.info("需要用户提供更多信息");
+            return result;
+        }
+
         // 检查是否有错误
         String error = (String) state.value("error").orElse(null);
         if (error != null) {
@@ -133,20 +148,31 @@ public class MarketingService {
             return result;
         }
 
-        // 检查是否完成
+        // 获取优化次数
+        Integer optimizationCount = marketingStrategyAgent.getOptimizationCount(state);
+
+        // 检查是否完成（flow_status="completed" 或已达到最大优化次数）
         String flowStatus = (String) state.value("flow_status").orElse("");
-        if ("completed".equals(flowStatus)) {
+        Integer score = marketingStrategyAgent.getFinalScore(state);
+
+        // 判断是否完成：flow_status 为 completed，或者有评分说明至少经过了一轮评估
+        boolean isCompleted = "completed".equals(flowStatus) ||
+                (score != null && !"optimization_needed".equals(flowStatus));
+
+        if (isCompleted) {
             result.put("status", "completed");
             result.put("extractedInfo", marketingStrategyAgent.getExtractedInfo(state));
             result.put("marketAnalysis", marketingStrategyAgent.getMarketAnalysis(state));
             result.put("marketingStrategy", marketingStrategyAgent.getMarketingStrategy(state));
             result.put("marketingContent", marketingStrategyAgent.getMarketingContent(state));
-            result.put("score", marketingStrategyAgent.getFinalScore(state));
+            result.put("score", score);
             result.put("feedback", marketingStrategyAgent.getFeedback(state));
-            result.put("optimizationCount", marketingStrategyAgent.getOptimizationCount(state));
+            result.put("optimizationCount", optimizationCount);
+            log.info("营销策略生成完成，评分: {}, 优化次数: {}", score, optimizationCount);
         } else {
             result.put("status", "processing");
             result.put("message", "策略生成中...");
+            log.debug("策略仍在处理中，flow_status: {}", flowStatus);
         }
 
         return result;

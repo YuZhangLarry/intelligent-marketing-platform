@@ -4,6 +4,7 @@
     <AppSidebar
       v-model="activeNav"
       :member-info="memberInfo"
+      :key="`sidebar-${userStore.userPoints}`"
     />
 
     <!-- 主内容区 -->
@@ -59,7 +60,15 @@
       <!-- 充值套餐 -->
       <section class="packages-section">
         <h2 class="section-title">选择充值套餐</h2>
-        <div class="packages-grid">
+
+        <!-- 加载状态 -->
+        <div v-if="packagesLoading" class="packages-loading">
+          <div class="spinner"></div>
+          <p>加载套餐中...</p>
+        </div>
+
+        <!-- 套餐列表 -->
+        <div v-else class="packages-grid">
           <div
             v-for="pkg in packages"
             :key="pkg.id"
@@ -106,9 +115,13 @@
             </div>
 
             <!-- 购买按钮 -->
-            <button
-              :class="['package-btn', { active: selectedPackage === pkg.id }]"
+            <GradientButton
+              type="aurora"
+              variant="starry"
+              size="small"
+              :class="{ 'is-selected': selectedPackage === pkg.id }"
               @click="selectedPackage = pkg.id"
+              block
             >
               <span v-if="selectedPackage === pkg.id">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -117,8 +130,28 @@
                 已选择
               </span>
               <span v-else>立即购买</span>
-            </button>
+            </GradientButton>
           </div>
+        </div>
+
+        <!-- 底部确认充值按钮 -->
+        <div class="confirm-section">
+          <div class="confirm-info">
+            <span class="confirm-label">已选择套餐</span>
+            <span class="confirm-package">{{ selectedPackageData?.title }}</span>
+            <span class="confirm-points">{{ selectedPackageData?.points }} 积分</span>
+            <span v-if="selectedPackageData?.bonus" class="confirm-bonus">+{{ selectedPackageData.bonus }} 赠送</span>
+          </div>
+          <GradientButton
+            type="galaxy"
+            variant="starry"
+            size="large"
+            @click="showConfirmDialog = true"
+            class="confirm-action"
+          >
+            <span class="confirm-price">¥{{ selectedPackageData?.price }}</span>
+            <span class="confirm-text">确认充值</span>
+          </GradientButton>
         </div>
       </section>
 
@@ -129,21 +162,51 @@
         <p>· 最终解释权归平台所有</p>
       </div>
     </main>
+
+    <!-- 确认充值弹框 -->
+    <ConfirmPaymentDialog
+      :show="showConfirmDialog"
+      :package-data="selectedPackageData"
+      :payment-methods="paymentMethods"
+      @update:show="showConfirmDialog = $event"
+      @confirm="handleRecharge"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, h } from 'vue'
+import { ref, h, computed, onMounted, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
 import { AppSidebar } from '@/components'
+import { authApi } from '@/shared/api'
+import { GradientButton } from '@/shared/components'
+import { useUserStore } from '@/stores'
+import ConfirmPaymentDialog from '@/user/components/ui/ConfirmPaymentDialog.vue'
 
+const router = useRouter()
+const userStore = useUserStore()
 const activeNav = ref('recharge')
 const selectedPackage = ref(3)
+const showConfirmDialog = ref(false)
+const rechargeLoading = ref(false)
 
-const memberInfo = ref({
-  points: 80,
-  badge: '1元会员'
+// 从 userStore 计算会员信息
+const memberInfo = computed(() => {
+  const level = userStore.pointsInfo?.level || 1
+  return {
+    points: userStore.userPoints,
+    badge: getBadgeByLevel(level)
+  }
 })
 
+const getBadgeByLevel = (level: number) => {
+  if (level >= 10) return '钻石会员'
+  if (level >= 5) return '黄金会员'
+  if (level >= 3) return '白银会员'
+  return '免费会员'
+}
+
+// 图标组件
 const SparkleIcon = () => h('svg', { width: 28, height: 28, viewBox: '0 0 24 24', fill: 'none', stroke: '#fff', 'stroke-width': 2 }, [
   h('path', { d: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z' })
 ])
@@ -166,56 +229,119 @@ const GiftIcon = () => h('svg', { width: 28, height: 28, viewBox: '0 0 24 24', f
   h('path', { d: 'M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z' })
 ])
 
-const packages = [
+// 图标映射
+const iconMap: Record<number, any> = {
+  1: SparkleIcon,
+  2: FireIcon,
+  3: CrownIcon,
+  4: GiftIcon
+}
+
+const iconBgMap: Record<number, string> = {
+  1: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+  2: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
+  3: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)',
+  4: 'linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)'
+}
+
+// 充值套餐数据（从后端加载）
+const packages = ref<any[]>([])
+const packagesLoading = ref(false)
+
+// 加载充值套餐
+const loadPackages = async () => {
+  try {
+    packagesLoading.value = true
+    const response = await authApi.getRechargePackages()
+    if (response.code === 200) {
+      const backendPackages = response.data || []
+      packages.value = backendPackages.map((pkg: any) => ({
+        ...pkg,
+        icon: iconMap[pkg.id] || SparkleIcon,
+        iconBg: iconBgMap[pkg.id] || iconBgMap[1]
+      }))
+      // 如果没有选中项，默认选择推荐套餐或第一个
+      if (selectedPackage.value === 3 && !packages.value.find(p => p.id === 3)) {
+        const recommended = packages.value.find(p => p.recommended)
+        selectedPackage.value = recommended?.id || packages.value[0]?.id
+      }
+    }
+  } catch (error) {
+    console.error('加载套餐失败:', error)
+    // 加载失败时使用默认套餐
+    packages.value = [
+      { id: 1, title: '体验礼包', description: '适合新手用户', points: 60, price: 6, bonus: null, recommended: false, icon: SparkleIcon, iconBg: iconBgMap[1] },
+      { id: 2, title: '超值优惠', description: '性价比之选', points: 200, price: 18, bonus: null, recommended: false, icon: FireIcon, iconBg: iconBgMap[2] },
+      { id: 3, title: '尊享套餐', description: '最受欢迎', points: 500, price: 48, bonus: 20, recommended: true, icon: CrownIcon, iconBg: iconBgMap[3] },
+      { id: 4, title: '至尊特权', description: '大额充值', points: 1000, price: 98, bonus: 50, recommended: false, icon: GiftIcon, iconBg: iconBgMap[4] }
+    ]
+  } finally {
+    packagesLoading.value = false
+  }
+}
+
+// 计算当前选中的套餐数据
+const selectedPackageData = computed(() => {
+  return packages.value.find(pkg => pkg.id === selectedPackage.value)
+})
+
+// 支付方式数据
+const paymentMethods = [
   {
-    id: 1,
-    title: '体验礼包',
-    description: '适合新手用户，体验基础功能',
-    points: 60,
-    price: 6,
-    originalPrice: null,
-    bonus: null,
-    recommended: false,
-    icon: SparkleIcon,
-    iconBg: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)'
+    id: 'wechat',
+    label: '微信支付',
+    icon: () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'currentColor' }, [
+      h('path', { d: 'M8.5 13.5A1.5 1.5 0 1 1 7 12a1.5 1.5 0 0 1 1.5 1.5m7.5-3A1.5 1.5 0 1 0 17.5 9 1.5 1.5 0 0 0 16 10.5m-7.72-2h7.44c4.06 0 7.5 3.08 7.5 7 0 1.64-.54 3.12-1.44 4.29l.94 2.91-3.32-.92A9.04 9.04 0 0 1 15.72 18H8.28c-4.06 0-7.5-3.08-7.5-7s3.44-7.5 7.5-7.5z' })
+    ])
   },
   {
-    id: 2,
-    title: '超值优惠',
-    description: '性价比之选，满足日常使用需求',
-    points: 200,
-    price: 18,
-    originalPrice: null,
-    bonus: null,
-    recommended: false,
-    icon: FireIcon,
-    iconBg: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)'
-  },
-  {
-    id: 3,
-    title: '尊享套餐',
-    description: '最受欢迎，畅享全部高级功能',
-    points: 800,
-    price: 68,
-    originalPrice: 98,
-    bonus: 100,
-    recommended: true,
-    icon: CrownIcon,
-    iconBg: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)'
-  },
-  {
-    id: 4,
-    title: '至尊特权',
-    description: '大额充值，特权服务一应俱全',
-    points: 1300,
-    price: 98,
-    originalPrice: null,
-    bonus: 200,
-    recommended: false,
-    icon: GiftIcon,
-    iconBg: 'linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)'
+    id: 'alipay',
+    label: '支付宝支付',
+    icon: () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'currentColor' }, [
+      h('path', { d: 'M20.42 9.22a.6.6 0 0 0-.15-.08 10.1 10.1 0 0 0-3.88-7.67A11.48 11.48 0 0 0 11.66 0a11.48 11.48 0 0 0-4.73 1.47A10.1 10.1 0 0 0 3.05 9.14a.6.6 0 0 0-.15.08 9.6 9.6 0 0 0 3.28 13.15L11.66 24l5.48-1.63a9.6 9.6 0 0 0 3.28-13.15zm-9.7 5.53a5.12 5.12 0 1 1 5.12-5.12 5.13 5.13 0 0 1-5.12 5.12z' })
+    ])
   }
 ]
+
+onMounted(async () => {
+  // 初始化时获取积分信息和套餐列表
+  await Promise.all([userStore.getPointsInfo(), loadPackages()])
+})
+
+// 处理充值确认
+const handleRecharge = async (paymentMethod: string) => {
+  if (!selectedPackageData.value) return
+
+  try {
+    rechargeLoading.value = true
+
+    // 调用充值 API
+    const response = await authApi.recharge({
+      packageId: selectedPackageData.value.id,
+      paymentMethod
+    })
+
+    if (response?.code === 200) {
+      // 充值成功
+      alert(`充值成功！获得 ${selectedPackageData.value.points + (selectedPackageData.value.bonus || 0)} 积分`)
+
+      // 更新全局用户Store中的积分信息
+      await userStore.getPointsInfo()
+
+      // 等待 Vue 的响应式系统完成更新
+      await nextTick()
+    } else {
+      console.error('充值失败，响应:', response)
+      alert(response?.message || '充值失败，请重试')
+    }
+  } catch (error) {
+    console.error('充值失败:', error)
+    alert('充值失败，请重试')
+  } finally {
+    rechargeLoading.value = false
+    showConfirmDialog.value = false
+  }
+}
 </script>
 
 <style scoped>
@@ -366,6 +492,28 @@ const packages = [
   margin-bottom: 24px;
 }
 
+.packages-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 60px 20px;
+  color: #888;
+}
+
+.packages-loading .spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid rgba(255, 255, 255, 0.1);
+  border-top-color: #8B5CF6;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
 .packages-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -496,31 +644,77 @@ const packages = [
   margin-bottom: 16px;
 }
 
-.package-btn {
-  width: 100%;
+/* 套餐卡片内的按钮样式 */
+.package-card :deep(.gradient-btn) {
   height: 44px;
-  border: 2px solid rgba(255, 255, 255, 0.2);
-  border-radius: 12px;
-  background: transparent;
-  color: #fff;
-  font-size: 15px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.3s;
+  font-size: 14px;
+}
+
+.package-card :deep(.is-selected) {
+  opacity: 0.9;
+}
+
+/* 确认充值区域 */
+.confirm-section {
+  margin-top: 32px;
+  padding: 24px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  justify-content: space-between;
 }
 
-.package-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.3);
+.confirm-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
-.package-btn.active {
-  background: linear-gradient(135deg, #3B82F6, #2563EB);
-  border-color: transparent;
+.confirm-label {
+  font-size: 14px;
+  color: #999;
+}
+
+.confirm-package {
+  font-size: 16px;
+  font-weight: 500;
+  color: #fff;
+}
+
+.confirm-points {
+  font-size: 16px;
+  font-weight: 600;
+  color: #3B82F6;
+}
+
+.confirm-bonus {
+  font-size: 13px;
+  color: #10B981;
+  background: rgba(16, 185, 129, 0.15);
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.confirm-action {
+  min-width: 200px;
+}
+
+.confirm-action :deep(.button-text) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.confirm-price {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.confirm-text {
+  font-size: 15px;
 }
 
 /* 底部提示 */
@@ -555,6 +749,19 @@ const packages = [
   .packages-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  .confirm-section {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .confirm-info {
+    justify-content: center;
+  }
+
+  .confirm-action {
+    width: 100%;
+  }
 }
 
 @media (max-width: 768px) {
@@ -576,8 +783,14 @@ const packages = [
     gap: 12px;
   }
 
-  .packages-grid {
-    grid-template-columns: 1fr;
+  .confirm-section {
+    padding: 16px;
+  }
+
+  .confirm-info {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
   }
 }
 </style>

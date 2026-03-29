@@ -31,7 +31,7 @@ public class AssetVO {
     private Long userId;
 
     /**
-     * 资产类型：1-文本，2-图片，3-视频，4-音频
+     * 资产类型：1-文本，2-图片，3-视频
      */
     private Integer type;
 
@@ -46,29 +46,9 @@ public class AssetVO {
     private String title;
 
     /**
-     * 资产内容/描述
-     */
-    private String content;
-
-    /**
      * 资产URL
      */
     private String url;
-
-    /**
-     * 缩略图URL
-     */
-    private String thumbnailUrl;
-
-    /**
-     * 文件大小（字节）
-     */
-    private Long fileSize;
-
-    /**
-     * 文件大小（格式化）
-     */
-    private String fileSizeFormatted;
 
     /**
      * 宽度（图片/视频）
@@ -81,39 +61,9 @@ public class AssetVO {
     private Integer height;
 
     /**
-     * 时长（视频/音频，秒）
-     */
-    private Integer duration;
-
-    /**
-     * 时长格式化
-     */
-    private String durationFormatted;
-
-    /**
      * 使用的模型
      */
     private String model;
-
-    /**
-     * Token消耗量
-     */
-    private Integer tokensUsed;
-
-    /**
-     * 状态：0-生成中，1-已完成，2-失败，-1-已删除
-     */
-    private Integer status;
-
-    /**
-     * 状态描述
-     */
-    private String statusDesc;
-
-    /**
-     * 错误信息
-     */
-    private String errorMessage;
 
     /**
      * 创建时间

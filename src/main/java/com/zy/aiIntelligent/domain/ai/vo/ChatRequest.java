@@ -74,7 +74,7 @@ public class ChatRequest {
     private Map<String, Object> extraParams;
 
     /**
-     * 模式类型（DIALOGUE/AGENT/CREATION）
+     * 模式类型（DIALOGUE/AGENT）
      * 用于区分不同的AI交互模式
      */
     private String modeType;

@@ -118,7 +118,8 @@ public class RoleService {
      * @return 角色分页数据
      */
     public IPage<Role> page(int page, int size) {
-        return roleMapper.selectPage(new Page<>(page, size), null);
+        // MyBatis Plus的Page是从第1页开始，前端传入的是从0开始，需要+1
+        return roleMapper.selectPage(new Page<>(page + 1, size), null);
     }
 
     /**

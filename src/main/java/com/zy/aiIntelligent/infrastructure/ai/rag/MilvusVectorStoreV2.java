@@ -41,7 +41,8 @@ import static com.alibaba.cloud.ai.graph.utils.TryConsumer.log;
 @Resource
 @Data
 @Builder
-public class MilvusVectorStoreV2 implements VectorStore {
+public class
+MilvusVectorStoreV2 implements VectorStore {
     private final MilvusClientV2 milvusClient;
     private final EmbeddingModel embeddingModel;
     private final String collectionName;
@@ -77,26 +78,7 @@ public class MilvusVectorStoreV2 implements VectorStore {
             float[] embeddings = this.embeddingModel.embed(Objects.requireNonNull(document.getText()));
 
             JsonObject jsonObject = new JsonObject();
-            // ✅ 添加 doc_id 字段（主键）
-            // Milvus 配置为 Int64 类型，必须使用 Long 值
-            Long docId;
-            String originalId = document.getId();
-
-            if (originalId == null || originalId.isEmpty()) {
-                // 如果 document 没有 ID，使用当前时间戳
-                docId = System.currentTimeMillis();
-            } else {
-                // 尝试将 String ID 转换为 Long
-                try {
-                    // 如果是纯数字字符串，直接转换
-                    docId = Long.parseLong(originalId);
-                } catch (NumberFormatException e) {
-                    // 如果是 UUID 或其他格式，使用 hashCode 或生成新的 Long
-                    // 使用字符串的 hashCode 作为 ID（确保正数）
-                    docId = (long) originalId.hashCode() & 0xFFFFFFFFL;
-                }
-            }
-            jsonObject.addProperty("doc_id", docId);
+            // doc_id 由 Milvus 自动生成，无需手动设置
 
             jsonObject.addProperty("content", document.getText());
             jsonObject.addProperty("metadata", jsonString);

@@ -54,6 +54,21 @@ public class ImageGenerationResponse {
          * 图片索引
          */
         private Integer index;
+
+        /**
+         * AI优化后的提示词
+         */
+        private String revisedPrompt;
+
+        /**
+         * 图片宽度
+         */
+        private Integer width;
+
+        /**
+         * 图片高度
+         */
+        private Integer height;
     }
 
     @Data

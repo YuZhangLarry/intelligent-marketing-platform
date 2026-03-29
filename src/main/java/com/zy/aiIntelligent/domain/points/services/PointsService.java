@@ -8,6 +8,8 @@ import com.zy.aiIntelligent.domain.points.enums.PointsSource;
 import com.zy.aiIntelligent.domain.points.enums.PointsType;
 import com.zy.aiIntelligent.domain.points.mapper.PointsHistoryMapper;
 import com.zy.aiIntelligent.domain.points.mapper.PointsMapper;
+import com.zy.aiIntelligent.domain.points.vo.RechargePackageVO;
+import com.zy.aiIntelligent.domain.points.vo.RechargeResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -108,7 +111,7 @@ public class PointsService {
 
         // 更新积分账户
         LocalDateTime now = LocalDateTime.now();
-        pointsMapper.updateBalance(points.getId(), afterBalance, amount, currentExp, currentLevel, now);
+        pointsMapper.updateBalance(points.getId(), afterBalance, amount, null, currentExp, currentLevel, now);
 
         // 记录积分变动
         recordHistory(userId, PointsType.INCOME, source, amount, beforeBalance, afterBalance, refId, refType, remark);
@@ -147,7 +150,7 @@ public class PointsService {
 
         // 更新积分账户
         LocalDateTime now = LocalDateTime.now();
-        pointsMapper.updateBalance(points.getId(), afterBalance, BigDecimal.ZERO,
+        pointsMapper.updateBalance(points.getId(), afterBalance, null, amount,
                 points.getExperience(), points.getLevel(), now);
 
         // 记录积分变动
@@ -155,6 +158,32 @@ public class PointsService {
 
         log.info("扣减积分成功，userId: {}, afterBalance: {}", userId, afterBalance);
         return true;
+    }
+
+    /**
+     * 变更积分（通用方法，支持增加和扣减）
+     *
+     * @param userId      用户ID
+     * @param amount      积分数量（正数为增加，负数为扣减）
+     * @param type        积分类型
+     * @param source      积分来源
+     * @param remark      备注
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void changePoints(Long userId, BigDecimal amount, PointsType type, PointsSource source, String remark) {
+        if (amount.compareTo(BigDecimal.ZERO) > 0) {
+            if (type == PointsType.INCOME) {
+                addPoints(userId, amount, source, null, null, remark);
+            } else {
+                throw new IllegalArgumentException("正数积分必须使用收入类型");
+            }
+        } else if (amount.compareTo(BigDecimal.ZERO) < 0) {
+            if (type == PointsType.EXPENSE) {
+                deductPoints(userId, amount.abs(), source, null, null, remark);
+            } else {
+                throw new IllegalArgumentException("负数积分必须使用支出类型");
+            }
+        }
     }
 
     /**
@@ -335,5 +364,200 @@ public class PointsService {
         } else if (amount.compareTo(BigDecimal.ZERO) < 0) {
             deductPoints(userId, amount.abs(), PointsSource.ADMIN_ADJUST, null, "ADMIN_ADJUST", remark);
         }
+    }
+
+    /**
+     * 检查用户今日是否已签到
+     *
+     * @param userId 用户ID
+     * @return 是否已签到
+     */
+    public boolean hasCheckedInToday(Long userId) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime startOfDay = now.withHour(0).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime endOfDay = startOfDay.plusDays(1);
+
+        List<PointsHistory> todayRecords = pointsHistoryMapper.selectByUserIdAndTimeBetween(
+                userId, startOfDay, endOfDay);
+        return todayRecords.stream()
+                .anyMatch(h -> h.getSource().equals(PointsSource.DAILY_CHECK_IN.getCode()) ||
+                             h.getSource().equals(PointsSource.CONTINUOUS_CHECK_IN.getCode()));
+    }
+
+    /**
+     * 获取充值套餐列表
+     *
+     * @return 套餐列表
+     */
+    public List<RechargePackageVO> getRechargePackages() {
+        List<RechargePackageVO> packages = new ArrayList<>();
+
+        // 套餐1：体验礼包
+        packages.add(RechargePackageVO.builder()
+                .id(1)
+                .title("体验礼包")
+                .description("适合新手用户，体验基础功能")
+                .points(60)
+                .bonus(null)
+                .price(6)
+                .originalPrice(null)
+                .recommended(false)
+                .sortOrder(1)
+                .build());
+
+        // 套餐2：超值优惠
+        packages.add(RechargePackageVO.builder()
+                .id(2)
+                .title("超值优惠")
+                .description("性价比之选，满足日常使用需求")
+                .points(200)
+                .bonus(null)
+                .price(18)
+                .originalPrice(null)
+                .recommended(false)
+                .sortOrder(2)
+                .build());
+
+        // 套餐3：尊享套餐（推荐）
+        packages.add(RechargePackageVO.builder()
+                .id(3)
+                .title("尊享套餐")
+                .description("最受欢迎，畅享全部高级功能")
+                .points(800)
+                .bonus(100)
+                .price(68)
+                .originalPrice(98)
+                .recommended(true)
+                .sortOrder(3)
+                .build());
+
+        // 套餐4：至尊特权
+        packages.add(RechargePackageVO.builder()
+                .id(4)
+                .title("至尊特权")
+                .description("大额充值，特权服务一应俱全")
+                .points(1300)
+                .bonus(200)
+                .price(98)
+                .originalPrice(null)
+                .recommended(false)
+                .sortOrder(4)
+                .build());
+
+        return packages;
+    }
+
+    /**
+     * 根据套餐ID获取套餐信息
+     *
+     * @param packageId 套餐ID
+     * @return 套餐信息
+     */
+    public RechargePackageVO getRechargePackage(Integer packageId) {
+        return getRechargePackages().stream()
+                .filter(pkg -> pkg.getId().equals(packageId))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * 积分充值
+     *
+     * @param userId        用户ID
+     * @param packageId     套餐ID
+     * @param paymentMethod 支付方式
+     * @return 充值结果
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public RechargeResponse recharge(Long userId, Integer packageId, String paymentMethod) {
+        log.info("用户充值，userId: {}, packageId: {}, paymentMethod: {}", userId, packageId, paymentMethod);
+
+        // 获取套餐信息
+        RechargePackageVO pkg = getRechargePackage(packageId);
+        if (pkg == null) {
+            throw new IllegalArgumentException("套餐不存在");
+        }
+
+        // 生成订单号
+        String orderNo = generateOrderNo();
+
+        // 计算总积分（基础积分 + 赠送积分）
+        Integer totalPoints = pkg.getPoints();
+        if (pkg.getBonus() != null && pkg.getBonus() > 0) {
+            totalPoints += pkg.getBonus();
+        }
+
+        // 增加积分
+        BigDecimal pointsToAdd = BigDecimal.valueOf(totalPoints);
+        addPoints(userId, pointsToAdd, PointsSource.RECHARGE, orderNo, "RECHARGE",
+                "充值-" + pkg.getTitle());
+
+        // 获取充值后的余额
+        Points points = getUserPoints(userId);
+
+        // 构建响应
+        return RechargeResponse.builder()
+                .orderNo(orderNo)
+                .basePoints(pkg.getPoints())
+                .bonusPoints(pkg.getBonus() != null ? pkg.getBonus() : 0)
+                .totalPoints(totalPoints)
+                .balance(points.getBalance())
+                .paymentMethod(paymentMethod)
+                .packageName(pkg.getTitle())
+                .build();
+    }
+
+    /**
+     * 生成订单号
+     *
+     * @return 订单号
+     */
+    private String generateOrderNo() {
+        return "RCH" + System.currentTimeMillis() + (int) (Math.random() * 10000);
+    }
+
+    /**
+     * 获取用户支出记录列表（type=2）
+     *
+     * @param userId 用户ID
+     * @param page   页码（从0开始）
+     * @param size   每页大小
+     * @return 支出记录列表
+     */
+    public List<PointsHistory> getExpenseRecords(Long userId, int page, int size) {
+        LambdaQueryWrapper<PointsHistory> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(PointsHistory::getUserId, userId);
+        wrapper.eq(PointsHistory::getType, PointsType.EXPENSE.getCode());
+        wrapper.orderByDesc(PointsHistory::getCreatedAt);
+
+        Page<PointsHistory> pageResult = pointsHistoryMapper.selectPage(new Page<>(page, size), wrapper);
+        return pageResult.getRecords();
+    }
+
+    /**
+     * 获取用户支出记录总数
+     *
+     * @param userId 用户ID
+     * @return 记录总数
+     */
+    public Long getExpenseRecordCount(Long userId) {
+        LambdaQueryWrapper<PointsHistory> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(PointsHistory::getUserId, userId);
+        wrapper.eq(PointsHistory::getType, PointsType.EXPENSE.getCode());
+        return pointsHistoryMapper.selectCount(wrapper);
+    }
+
+    /**
+     * 获取用户总支出积分
+     *
+     * @param userId 用户ID
+     * @return 总支出积分
+     */
+    public Integer getTotalExpensePoints(Long userId) {
+        List<PointsHistory> records = getExpenseRecords(userId, 0, Integer.MAX_VALUE);
+        return records.stream()
+                .map(PointsHistory::getAmount)
+                .map(BigDecimal::intValue)
+                .reduce(0, Integer::sum);
     }
 }

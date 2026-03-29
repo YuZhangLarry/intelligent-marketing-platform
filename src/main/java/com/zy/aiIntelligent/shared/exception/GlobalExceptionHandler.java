@@ -2,6 +2,7 @@ package com.zy.aiIntelligent.shared.exception;
 
 import cn.dev33.satoken.exception.*;
 import com.zy.aiIntelligent.shared.result.Result;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.FieldError;
@@ -31,9 +32,10 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(NotLoginException.class)
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
-    public Result<Void> handleNotLoginException(NotLoginException e) {
+    public Result<Void> handleNotLoginException(NotLoginException e, HttpServletRequest request) {
+        String requestUri = request.getRequestURI();
         String message = getNotLoginMessage(e);
-        log.warn("用户未登录：{}", message);
+        log.warn("用户未登录：{}, 请求路径: {}, 方法: {}", message, requestUri, request.getMethod());
         return Result.error(401, message);
     }
 

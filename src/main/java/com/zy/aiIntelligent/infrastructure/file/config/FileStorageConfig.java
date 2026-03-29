@@ -5,6 +5,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.io.File;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+
 /**
  * 文件存储配置
  *
@@ -26,9 +30,17 @@ public class FileStorageConfig implements WebMvcConfigurer {
      */
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        // 映射 /api/file/** 到本地文件系统路径
-        String resourceLocation = "file:" + fileProperties.getBasePath() + "/";
+        // 获取上传目录的绝对路径
+        Path uploadPath = Paths.get(fileProperties.getBasePath()).toAbsolutePath().normalize();
+
+        // 修复Windows路径问题：将反斜杠转换为正斜杠，并确保URL格式正确
+
+        String resourceLocation = "file:/" + uploadPath.toString().replace("\\", "/") + "/";
+
         registry.addResourceHandler(fileProperties.getUrlPrefix() + "/**")
                 .addResourceLocations(resourceLocation);
+
+        System.out.println("文件静态资源映射: " + fileProperties.getUrlPrefix() + "/** -> " + resourceLocation);
+        System.out.println("上传目录绝对路径: " + uploadPath);
     }
 }

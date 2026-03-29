@@ -71,6 +71,11 @@ public enum PointsSource {
     EXPIRE_DEDUCT(103, "积分过期扣减"),
 
     /**
+     * 充值购买
+     */
+    RECHARGE(10, "充值购买"),
+
+    /**
      * 管理员调整
      */
     ADMIN_ADJUST(999, "管理员调整");

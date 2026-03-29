@@ -2,7 +2,7 @@ package com.zy.aiIntelligent;
 import com.alibaba.cloud.ai.graph.CompiledGraph;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.exception.GraphStateException;
-import com.zy.aiIntelligent.domain.ai.services.agent.XhsTravelAgent;
+import com.zy.aiIntelligent.infrastructure.ai.rag.MilvusCollectionInitializer;
 import com.zy.aiIntelligent.infrastructure.ai.rag.MilvusVectorStoreV2;
 import com.zy.aiIntelligent.temp.RagSearch;
 import com.zy.aiIntelligent.temp.Demo;
@@ -18,8 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 @SpringBootTest
 class SpringAiALibabaDemoApplicationTests {
-    @Resource
-    XhsTravelAgent xhsTravelAgent;
+
 
     @Resource
     private Demo demo;
@@ -28,20 +27,11 @@ class SpringAiALibabaDemoApplicationTests {
     @Resource
     private MilvusVectorStoreV2 milvusVectorStoreV2;
     @Resource
+    private MilvusCollectionInitializer milvusCollectionInitializer;
+    @Resource
     private ImageTest imageTest;
 
 
-    @Test
-    void contextLoads() throws GraphStateException {
-        String question = "广州四人三天两夜，预算5k";
-        CompiledGraph compiledGraph = xhsTravelAgent.runTravelAssistant();
-        Optional<OverAllState> invoke = compiledGraph.invoke(Map.of("input", question));
-        Map<String, Object> stringObjectMap = invoke.map(OverAllState::data).orElse(new HashMap<>());
-        // 这里可以获取流程中全部的变量
-        System.out.println(stringObjectMap.get("input"));
-        System.out.println(stringObjectMap.get("travel_content"));
-        System.out.println(stringObjectMap.get("city"));
-    }
 
     @Test
     void testDemo() {
@@ -73,5 +63,20 @@ class SpringAiALibabaDemoApplicationTests {
     @Test
     void testImage(){
        imageTest.testImg();
+    }
+
+    /**
+     * 删除并重新创建 Milvus 集合
+     * 用于修复 autoID 配置问题
+     */
+    @Test
+    void testRecreateCollection() {
+        System.out.println("正在删除旧集合...");
+        milvusCollectionInitializer.dropCollection("memory");
+
+        System.out.println("正在创建新集合（autoID=false）...");
+        milvusCollectionInitializer.initMemoryCollection("memory");
+
+        System.out.println("✅ 集合重新创建成功，可以正常运行 testAdd 了");
     }
 }

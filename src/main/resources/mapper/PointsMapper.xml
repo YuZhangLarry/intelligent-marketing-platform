@@ -19,8 +19,8 @@
     <update id="updateBalance">
         UPDATE points
         SET balance = #{balance},
-            total_income = total_income + #{income},
-            total_expense = total_expense + #{expense},
+            total_income = total_income + COALESCE(#{income, jdbcType=DECIMAL}, 0),
+            total_expense = total_expense + COALESCE(#{expense, jdbcType=DECIMAL}, 0),
             experience = #{experience},
             level = #{level},
             updated_at = #{updatedAt}

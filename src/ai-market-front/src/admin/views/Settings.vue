@@ -136,15 +136,142 @@
             <button class="save-btn">保存更改</button>
           </div>
         </div>
+
+        <!-- API密钥管理 -->
+        <div v-if="activeTab === 'apikey'" class="setting-section">
+          <div class="section-header">
+            <h3 class="section-title">API密钥管理</h3>
+            <button class="create-btn" @click="openCreateDialog">
+              <span>+</span> 创建密钥
+            </button>
+          </div>
+
+          <div v-if="loading" class="loading-state">
+            <div class="spinner"></div>
+            <span>加载中...</span>
+          </div>
+
+          <div v-else-if="apiKeys.length === 0" class="empty-state">
+            <div class="empty-icon">🔑</div>
+            <p class="empty-text">暂无API密钥</p>
+            <button class="empty-action-btn" @click="openCreateDialog">创建第一个密钥</button>
+          </div>
+
+          <div v-else class="apikey-list">
+            <div v-for="key in apiKeys" :key="key.id" class="apikey-item">
+              <div class="apikey-info">
+                <div class="apikey-name-row">
+                  <span class="apikey-name">{{ key.name }}</span>
+                  <span class="apikey-status" :class="{ active: key.status === 1 }">
+                    {{ key.statusDesc }}
+                  </span>
+                </div>
+                <div class="apikey-key">{{ maskKey(key.keySuffix) }}</div>
+                <div class="apikey-meta">
+                  <span class="meta-item">
+                    <span class="meta-label">权限:</span> {{ key.scopes }}
+                  </span>
+                  <span class="meta-item">
+                    <span class="meta-label">使用次数:</span> {{ key.usageCount }}
+                  </span>
+                  <span v-if="key.lastUsedAt" class="meta-item">
+                    <span class="meta-label">最后使用:</span> {{ key.lastUsedAt }}
+                  </span>
+                  <span v-if="key.expiresAt" class="meta-item">
+                    <span class="meta-label">过期时间:</span> {{ key.expiresAt }}
+                  </span>
+                  <span v-else class="meta-item">
+                    <span class="meta-label">过期时间:</span> 永不过期
+                  </span>
+                </div>
+              </div>
+              <div class="apikey-actions">
+                <button
+                  class="action-btn"
+                  :class="{ disabled: key.status === 0 }"
+                  @click="toggleApiKeyStatus(key.id, key.status)"
+                >
+                  {{ key.status === 1 ? '禁用' : '启用' }}
+                </button>
+                <button class="action-btn danger" @click="deleteApiKey(key.id)">删除</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 创建密钥弹窗 -->
+          <div v-if="showCreateDialog" class="dialog-overlay" @click="closeCreateDialog">
+            <div class="dialog-content" @click.stop>
+              <div class="dialog-header">
+                <h4 class="dialog-title">创建API密钥</h4>
+                <button class="dialog-close" @click="closeCreateDialog">×</button>
+              </div>
+
+              <div v-if="!showKeySuccess" class="dialog-body">
+                <div class="form-item">
+                  <label class="form-label">密钥名称</label>
+                  <input v-model="apiKeyForm.name" type="text" class="form-input" placeholder="例如: 生产环境密钥">
+                </div>
+                <div class="form-item">
+                  <label class="form-label">权限范围</label>
+                  <select v-model="apiKeyForm.scopes" class="form-input">
+                    <option value="all">全部权限</option>
+                    <option value="read">只读</option>
+                    <option value="write">读写</option>
+                  </select>
+                </div>
+                <div class="form-item">
+                  <label class="form-label">过期天数</label>
+                  <input v-model.number="apiKeyForm.expireDays" type="number" class="form-input" placeholder="留空表示永不过期" min="1">
+                </div>
+              </div>
+
+              <div v-else class="dialog-body success-body">
+                <div class="success-icon">✓</div>
+                <p class="success-text">API密钥创建成功！</p>
+                <div class="key-display">
+                  <div class="key-label">请妥善保存您的密钥，关闭后将无法再次查看完整密钥：</div>
+                  <div class="key-value">
+                    <code>{{ createdKey?.accessKey }}</code>
+                    <button class="copy-btn" @click="copyApiKey(createdKey!.accessKey!)">复制</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="dialog-footer">
+                <button v-if="!showKeySuccess" class="dialog-btn secondary" @click="closeCreateDialog">取消</button>
+                <button v-if="!showKeySuccess" class="dialog-btn primary" :disabled="creating" @click="createApiKey">
+                  {{ creating ? '创建中...' : '创建' }}
+                </button>
+                <button v-else class="dialog-btn primary" @click="closeCreateDialog">完成</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, h } from 'vue'
+import { ref, h, onMounted } from 'vue'
+import { adminApiKeyApi, type ApiKeyData } from '@/shared/api'
 
 const activeTab = ref('basic')
+
+// API Key Management
+const apiKeys = ref<ApiKeyData[]>([])
+const showCreateDialog = ref(false)
+const creating = ref(false)
+const loading = ref(false)
+
+const apiKeyForm = ref({
+  name: '',
+  scopes: 'all',
+  expireDays: null as number | null
+})
+
+const createdKey = ref<ApiKeyData | null>(null)
+const showKeySuccess = ref(false)
 
 // Icon components using h function
 const SettingsIcon = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
@@ -162,6 +289,10 @@ const SecurityIcon = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24
   h('path', { d: 'M7 11V7a5 5 0 0110 0v4' })
 ])
 
+const KeyIcon = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+  h('path', { d: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.778 7.778 5.5 5.5 0 017.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4' })
+])
+
 const tabs = [
   {
     key: 'basic',
@@ -177,8 +308,112 @@ const tabs = [
     key: 'security',
     label: '安全设置',
     icon: SecurityIcon
+  },
+  {
+    key: 'apikey',
+    label: 'API密钥',
+    icon: KeyIcon
   }
 ]
+
+// API Key Management Functions
+const loadApiKeys = async () => {
+  loading.value = true
+  try {
+    const { data } = await adminApiKeyApi.list()
+    apiKeys.value = data.data || []
+  } catch (error) {
+    console.error('Failed to load API keys:', error)
+  } finally {
+    loading.value = false
+  }
+}
+
+const openCreateDialog = () => {
+  apiKeyForm.value = {
+    name: '',
+    scopes: 'all',
+    expireDays: null
+  }
+  createdKey.value = null
+  showKeySuccess.value = false
+  showCreateDialog.value = true
+}
+
+const closeCreateDialog = () => {
+  showCreateDialog.value = false
+  createdKey.value = null
+  showKeySuccess.value = false
+}
+
+const createApiKey = async () => {
+  if (!apiKeyForm.value.name.trim()) {
+    alert('请输入密钥名称')
+    return
+  }
+
+  creating.value = true
+  try {
+    const { data } = await adminApiKeyApi.create({
+      name: apiKeyForm.value.name,
+      scopes: apiKeyForm.value.scopes,
+      expireDays: apiKeyForm.value.expireDays || undefined
+    })
+    createdKey.value = data.data
+    showKeySuccess.value = true
+    await loadApiKeys()
+  } catch (error) {
+    console.error('Failed to create API key:', error)
+    alert('创建API密钥失败')
+  } finally {
+    creating.value = false
+  }
+}
+
+const deleteApiKey = async (keyId: number) => {
+  if (!confirm('确定要删除此API密钥吗？删除后无法恢复。')) {
+    return
+  }
+
+  try {
+    await adminApiKeyApi.delete(keyId)
+    await loadApiKeys()
+  } catch (error) {
+    console.error('Failed to delete API key:', error)
+    alert('删除API密钥失败')
+  }
+}
+
+const toggleApiKeyStatus = async (keyId: number, currentStatus: number) => {
+  try {
+    if (currentStatus === 1) {
+      await adminApiKeyApi.disable(keyId)
+    } else {
+      await adminApiKeyApi.enable(keyId)
+    }
+    await loadApiKeys()
+  } catch (error) {
+    console.error('Failed to toggle API key status:', error)
+    alert('更改API密钥状态失败')
+  }
+}
+
+const copyApiKey = (accessKey: string) => {
+  navigator.clipboard.writeText(accessKey).then(() => {
+    alert('API密钥已复制到剪贴板')
+  }).catch(() => {
+    alert('复制失败，请手动复制')
+  })
+}
+
+const maskKey = (keySuffix: string) => {
+  return `sk-********************${keySuffix}`
+}
+
+// Load API keys when component mounts
+onMounted(() => {
+  loadApiKeys()
+})
 </script>
 
 <style scoped>
@@ -487,5 +722,385 @@ const tabs = [
 .save-btn:hover {
   transform: translateY(-1px);
   box-shadow: 0 4px 20px rgba(245, 158, 11, 0.3);
+}
+
+/* API Key Management */
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.section-header .section-title {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.create-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: linear-gradient(135deg, #F59E0B, #EF4444);
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.create-btn span {
+  font-size: 16px;
+}
+
+.create-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+}
+
+.loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  color: rgba(255, 255, 255, 0.5);
+  gap: 16px;
+}
+
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid rgba(255, 255, 255, 0.1);
+  border-top-color: #F59E0B;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+}
+
+.empty-icon {
+  font-size: 48px;
+  margin-bottom: 16px;
+  opacity: 0.5;
+}
+
+.empty-text {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.5);
+  margin-bottom: 20px;
+}
+
+.empty-action-btn {
+  padding: 10px 20px;
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  border-radius: 8px;
+  color: #F59E0B;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.empty-action-btn:hover {
+  background: rgba(245, 158, 11, 0.25);
+}
+
+.apikey-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.apikey-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  gap: 16px;
+}
+
+.apikey-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.apikey-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.apikey-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.apikey-status {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.apikey-status.active {
+  background: rgba(34, 197, 94, 0.15);
+  color: #22c55e;
+}
+
+.apikey-key {
+  font-family: 'Monaco', 'Menlo', monospace;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+  margin-bottom: 8px;
+}
+
+.apikey-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.meta-item {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.meta-label {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.apikey-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.action-btn {
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.action-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.action-btn.disabled {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.2);
+  color: #ef4444;
+}
+
+.action-btn.danger {
+  color: #ef4444;
+}
+
+.action-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.15);
+}
+
+/* Dialog */
+.dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  backdrop-filter: blur(4px);
+}
+
+.dialog-content {
+  width: 90%;
+  max-width: 480px;
+  background: rgba(26, 26, 46, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+.dialog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.dialog-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.dialog-close {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.05);
+  border: none;
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 18px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.dialog-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.dialog-body {
+  padding: 24px;
+}
+
+.dialog-body.success-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.success-icon {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(34, 197, 94, 0.15);
+  border-radius: 50%;
+  color: #22c55e;
+  font-size: 24px;
+  margin-bottom: 16px;
+}
+
+.success-text {
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.9);
+  margin-bottom: 20px;
+}
+
+.key-display {
+  width: 100%;
+  text-align: left;
+}
+
+.key-label {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
+  margin-bottom: 12px;
+}
+
+.key-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+}
+
+.key-value code {
+  flex: 1;
+  font-family: 'Monaco', 'Menlo', monospace;
+  font-size: 12px;
+  color: #F59E0B;
+  word-break: break-all;
+}
+
+.copy-btn {
+  padding: 6px 12px;
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  border-radius: 6px;
+  color: #F59E0B;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.copy-btn:hover {
+  background: rgba(245, 158, 11, 0.25);
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.dialog-btn {
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.dialog-btn.secondary {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.dialog-btn.secondary:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.dialog-btn.primary {
+  background: linear-gradient(135deg, #F59E0B, #EF4444);
+  border: none;
+  color: #fff;
+}
+
+.dialog-btn.primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+}
+
+.dialog-btn.primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 </style>

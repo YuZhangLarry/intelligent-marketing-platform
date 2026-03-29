@@ -22,7 +22,7 @@ public enum ModeType {
     AGENT("AGENT", "Agent模式"),
 
     /**
-     * 创作模式 - 单次生成，支持迭代
+     * 创作模式 - AI生图、AI生视频
      */
     CREATION("CREATION", "创作模式");
 

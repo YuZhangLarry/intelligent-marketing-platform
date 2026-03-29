@@ -1,55 +1,7 @@
 <template>
   <div class="home-container">
     <!-- 左侧导航栏 -->
-    <aside class="sidebar">
-      <div class="logo">
-        <div class="logo-icon">AI</div>
-        <span class="logo-text">Market</span>
-      </div>
-
-      <nav class="nav-menu">
-        <div
-          v-for="item in navItems"
-          :key="item.id"
-          :class="['nav-item', { active: activeNav === item.id }]"
-          @click="handleNavClick(item.id)"
-        >
-          <component :is="item.icon" class="nav-icon" />
-          <span>{{ item.label }}</span>
-        </div>
-      </nav>
-
-      <div class="sidebar-footer">
-        <div class="member-card" @click="router.push('/recharge')">
-          <div class="member-points">
-            <span class="points-value">{{ memberInfo.points }}</span>
-            <span class="points-label">积分</span>
-          </div>
-          <div class="member-badge">{{ memberInfo.badge }}</div>
-          <div class="recharge-hint">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="12 5 12 19"/>
-              <polyline points="5 12 19 12"/>
-            </svg>
-            充值
-          </div>
-        </div>
-        <div class="sidebar-actions">
-          <div class="action-btn" title="API">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
-            </svg>
-          </div>
-          <div class="action-btn" title="设置">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="3" y1="12" x2="21" y2="12"/>
-              <line x1="3" y1="6" x2="21" y2="6"/>
-              <line x1="3" y1="18" x2="21" y2="18"/>
-            </svg>
-          </div>
-        </div>
-      </div>
-    </aside>
+    <AppSidebar :member-info="memberInfo" :key="`sidebar-${userStore.userPoints}`" @recharge="router.push('/points')" />
 
     <!-- 主内容区 -->
     <main class="main-content">
@@ -81,13 +33,13 @@
                   <h1 class="slide-title">{{ slide.title }}</h1>
                   <p class="slide-description">{{ slide.description }}</p>
                   <div class="slide-actions">
-                    <button class="btn-primary" @click="handleSlideAction(slide)">
+                    <GradientButton type="aurora" variant="glow" size="large" @click="handleSlideAction(slide)">
                       {{ slide.actionText }}
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <polyline points="9 18 15 12 9 6"/>
                       </svg>
-                    </button>
-                    <button class="btn-secondary">了解更多</button>
+                    </GradientButton>
+                    <GradientButton type="ghost" variant="outline" size="large">了解更多</GradientButton>
                   </div>
                 </div>
                 <div class="slide-visual">
@@ -164,9 +116,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, h } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { UserDropdown } from '@/components'
+import { UserDropdown, AppSidebar } from '@/components'
+import { GradientButton } from '@/shared/components'
 import { useUserStore } from '@/stores'
 import { botApi } from '@/shared/api'
 
@@ -197,12 +150,8 @@ const loadBots = async () => {
 
 // 处理快速入口卡片点击
 const handleQuickCardClick = (bot: any) => {
-  const modeMap: Record<string, string> = {
-    'STRATEGY_ANALYSIS': 'strategy',
-    'CONSULTANT': 'consultant'
-  }
-  const mode = modeMap[bot.functionType] || 'strategy'
-  router.push({ path: '/chat', query: { mode, botId: bot.botId } })
+  // 直接跳转到market页面，由用户选择bot
+  router.push('/market')
 }
 
 // 用户积分信息
@@ -210,36 +159,6 @@ const memberInfo = computed(() => ({
   points: userStore.userPoints,
   badge: '普通会员'
 }))
-
-// 图标组件
-// 首页图标
-const HomeLandingIcon = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
-  h('path', { d: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' })
-])
-
-const HomeIcon = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
-  h('rect', { x: '3', y: '11', width: '18', height: '10', rx: '2' }),
-  h('circle', { cx: '12', cy: '5', r: '2' }),
-  h('path', { d: 'M12 7v4' }),
-  h('line', { x1: '8', y1: '16', x2: '8', y2: '16' }),
-  h('line', { x1: '16', y1: '16', x2: '16', y2: '16' })
-])
-
-const SparkleIcon = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
-  h('path', { d: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z' })
-])
-
-const FolderIcon = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
-  h('path', { d: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z' })
-])
-
-// 导航菜单项
-const navItems = [
-  { id: 'landing', label: '首页', icon: HomeLandingIcon },
-  { id: 'home', label: '灵感', icon: HomeIcon },
-  { id: 'generate', label: '生成', icon: SparkleIcon },
-  { id: 'assets', label: '资产', icon: FolderIcon }
-]
 
 // 轮播数据
 const slides = [
@@ -253,14 +172,14 @@ const slides = [
   {
     badge: '对话模式',
     title: '营销策略分析',
-    description: '已有产品？让我帮您深入分析市场定位、竞争策略和渠道选择，制定最优营销方案',
+    description: '适合询问策略、咨询意见，快速获取专业建议，无需详细规划',
     actionText: '立即咨询',
     icon: '💡'
   },
   {
     badge: 'Agent模式',
     title: '智能营销助手',
-    description: '强大的AI助手，支持智能素材生成、产品优化、视频创作等全方位营销功能',
+    description: '适合生成PRD、制定长期计划，输出详细完整方案',
     actionText: '立即体验',
     icon: '⚡'
   },
@@ -280,18 +199,6 @@ let autoPlayTimer: number | null = null
 let progressTimer: number | null = null
 const autoPlayInterval = 5000 // 5秒自动切换
 
-// 导航处理
-const activeNav = ref('landing')
-
-const handleNavClick = (id: string) => {
-  activeNav.value = id
-  if (id === 'assets') {
-    router.push('/assets')
-  } else if (id === 'home' || id === 'generate') {
-    router.push('/market')
-  }
-}
-
 // 轮播控制
 const nextSlide = () => {
   currentIndex.value = (currentIndex.value + 1) % slides.length
@@ -309,11 +216,8 @@ const goToSlide = (index: number) => {
 }
 
 const handleSlideAction = (slide: typeof slides[0]) => {
-  if (slide.actionText === '开始使用' || slide.actionText === '立即咨询') {
-    router.push('/chat?mode=strategy')
-  } else {
-    router.push('/market')
-  }
+  // 所有轮播图都跳转到market页面
+  router.push('/market')
 }
 
 // 进度条重置
@@ -368,166 +272,9 @@ onUnmounted(() => {
 .home-container {
   display: flex;
   height: 100vh;
-  background: #0a0a0a;
+  background: transparent;
   color: #fff;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-}
-
-/* 左侧导航栏 */
-.sidebar {
-  width: 100px;
-  background: #111;
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
-  display: flex;
-  flex-direction: column;
-  padding: 20px 0;
-  flex-shrink: 0;
-}
-
-.logo {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-bottom: 40px;
-  padding: 0 10px;
-}
-
-.logo-icon {
-  width: 50px;
-  height: 50px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: bold;
-  font-size: 20px;
-  margin-bottom: 8px;
-}
-
-.logo-text {
-  font-size: 14px;
-  color: #999;
-}
-
-.nav-menu {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0 12px;
-}
-
-.nav-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 12px 8px;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: all 0.3s;
-  color: #999;
-}
-
-.nav-item:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: #fff;
-}
-
-.nav-item.active {
-  background: rgba(59, 130, 246, 0.2);
-  color: #3B82F6;
-}
-
-.nav-icon {
-  margin-bottom: 6px;
-}
-
-.nav-item span {
-  font-size: 12px;
-}
-
-.sidebar-footer {
-  padding: 0 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  padding-top: 16px;
-}
-
-.member-card {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 12px;
-  padding: 12px;
-  margin-bottom: 12px;
-  cursor: pointer;
-  transition: all 0.3s;
-}
-
-.member-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(102, 126, 234, 0.3);
-}
-
-.member-points {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.points-value {
-  font-size: 24px;
-  font-weight: bold;
-  color: #fff;
-}
-
-.points-label {
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.8);
-}
-
-.member-badge {
-  text-align: center;
-  font-size: 12px;
-  color: #fff;
-  background: rgba(255, 255, 255, 0.2);
-  padding: 4px 8px;
-  border-radius: 6px;
-}
-
-.recharge-hint {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  margin-top: 8px;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.8);
-  background: rgba(255, 255, 255, 0.15);
-  padding: 4px 8px;
-  border-radius: 6px;
-}
-
-.sidebar-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.action-btn {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 10px;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 10px;
-  cursor: pointer;
-  transition: all 0.3s;
-  color: #999;
-}
-
-.action-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
 }
 
 /* 主内容区 */
@@ -541,6 +288,8 @@ onUnmounted(() => {
 .header {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 16px;
   padding: 20px 40px;
   flex-shrink: 0;
 }
