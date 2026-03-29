@@ -69,8 +69,13 @@ public class OperationLogAspect {
 
         try {
             if (StpUtil.isLogin()) {
-                operationLog.setUserId(StpUtil.getLoginIdAsLong());
-                operationLog.setUsername((String) StpUtil.getSession().get("username"));
+                Long userId = StpUtil.getLoginIdAsLong();
+                operationLog.setUserId(userId);
+                String username = (String) StpUtil.getSession().get("username");
+                if (username == null || username.isEmpty()) {
+                    username = "User-" + userId;
+                }
+                operationLog.setUsername(username);
             }
         } catch (Exception ignored) {
         }

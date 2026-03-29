@@ -1,5 +1,6 @@
 package com.zy.aiIntelligent.domain.auth.service;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zy.aiIntelligent.domain.auth.vo.LoginVO;
 import com.zy.aiIntelligent.domain.auth.vo.RegisterVO;
@@ -86,6 +87,9 @@ public class AuthService {
 
         // 创建Token
         String token = tokenService.createToken(user.getId());
+
+        // 将用户名存储到session，方便日志记录
+        StpUtil.getSession().set("username", user.getUsername());
 
         // 更新最后登录信息
         userService.updateLastLoginInfo(user.getId(), ip);
