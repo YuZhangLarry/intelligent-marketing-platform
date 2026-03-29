@@ -3,9 +3,14 @@ package com.zy.aiIntelligent.config;
 import cn.dev33.satoken.interceptor.SaInterceptor;
 import cn.dev33.satoken.stp.StpUtil;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+import java.util.concurrent.ThreadPoolExecutor;
 
 /**
  * Sa-Token拦截器配置
@@ -16,6 +21,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  */
 @Slf4j
 @Configuration
+@EnableAsync
 public class SaTokenConfigure implements WebMvcConfigurer {
 
     /**
@@ -48,7 +54,8 @@ public class SaTokenConfigure implements WebMvcConfigurer {
             "/webjars/**",
             "/doc.html",
 
-            // ========== 文件上传下载（如需要可放开）==========
+            // ========== 文件上传下载 ==========
+            "/api/file/avatar/**",  // 头像图片访问
             "/api/file/public/**",
 
             // ========== WebSocket（如需要可放开）==========
@@ -78,5 +85,21 @@ public class SaTokenConfigure implements WebMvcConfigurer {
                 .excludePathPatterns(EXCLUDE_PATH_PATTERNS);  // 排除白名单路径
 
         log.info("Sa-Token拦截器已注册，白名单路径: {}", EXCLUDE_PATH_PATTERNS.length);
+    }
+
+    /**
+     * 异步任务执行器
+     * 用于日志异步保存等场景
+     */
+    @Bean(name = "taskExecutor")
+    public ThreadPoolTaskExecutor taskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(5);
+        executor.setMaxPoolSize(10);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("log-async-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.initialize();
+        return executor;
     }
 }
