@@ -1,42 +1,41 @@
 <template>
   <div class="dashboard">
-    <!-- Loading State -->
-    <div v-if="loading" class="loading-container">
-      <div class="loading-spinner"></div>
-      <p>加载中...</p>
+    <!-- Loading -->
+    <div v-if="loading" class="loading-state">
+      <div class="spinner"></div>
+      <p>加载仪表盘数据中...</p>
     </div>
 
-    <!-- Error State -->
-    <div v-else-if="error" class="error-container">
+    <!-- Error -->
+    <div v-else-if="error" class="error-state">
       <p>{{ error }}</p>
-      <button @click="fetchData" class="retry-btn">重试</button>
+      <button class="retry-btn" @click="fetchData">重新加载</button>
     </div>
 
-    <!-- Dashboard Content -->
     <template v-else>
-      <!-- Stats Cards -->
-      <div class="stats-grid">
-        <div v-for="stat in statsCards" :key="stat.label" class="stat-card">
-          <div class="stat-icon" :style="{ background: stat.color }">
-            <component :is="stat.icon" />
-          </div>
-          <div class="stat-info">
-            <p class="stat-label">{{ stat.label }}</p>
-            <h3 class="stat-value">{{ stat.value }}</h3>
-            <p class="stat-change" :class="{ up: stat.change > 0, down: stat.change < 0, neutral: stat.change === 0 }">
-              <svg v-if="stat.change > 0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/>
-                <polyline points="17 6 23 6 23 12"/>
-              </svg>
-              <svg v-else-if="stat.change < 0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/>
-                <polyline points="17 18 23 18 23 12"/>
-              </svg>
-              <span>{{ stat.changeText }}</span>
-            </p>
-          </div>
+    <!-- Stats Cards -->
+    <div class="stats-grid">
+      <div v-for="stat in statsCards" :key="stat.label" class="stat-card">
+        <div class="stat-icon" :style="{ background: stat.color }">
+          <component :is="stat.icon" />
+        </div>
+        <div class="stat-info">
+          <p class="stat-label">{{ stat.label }}</p>
+          <h3 class="stat-value">{{ stat.value }}</h3>
+          <p class="stat-change" :class="{ up: stat.change > 0, down: stat.change < 0, neutral: stat.change === 0 }">
+            <svg v-if="stat.change > 0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/>
+              <polyline points="17 6 23 6 23 12"/>
+            </svg>
+            <svg v-else-if="stat.change < 0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/>
+              <polyline points="17 18 23 18 23 12"/>
+            </svg>
+            <span>{{ stat.changeText }}</span>
+          </p>
         </div>
       </div>
+    </div>
 
       <!-- Charts Row -->
       <div class="charts-row">
@@ -111,46 +110,57 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed, h } from 'vue'
+import { ref, onMounted, onUnmounted, computed, h, nextTick } from 'vue'
 import * as echarts from 'echarts'
-import type { ECharts, EChartOption } from 'echarts'
-import { adminDashboardApi, type DashboardOverviewData, type DashboardStatsData, type NameValueData } from '@/shared/api'
+import type { ECharts } from 'echarts'
+import { adminDashboardApi } from '@/shared/api'
+import type {
+  DashboardStatsData,
+  DashboardTrendData,
+  DashboardDistributionData,
+  TrendDataPoint,
+  NameValueData
+} from '@/shared/api'
 
 // Icon components
-const UsersIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const UsersIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('path', { d: 'M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2' }),
   h('circle', { cx: 9, cy: 7, r: 4 })
 ])
 
-const DollarIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const DollarIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('line', { x1: 12, y1: 1, x2: 12, y2: 23 }),
   h('path', { d: 'M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6' })
 ])
 
-const ActivityIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const ActivityIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('polyline', { points: '22 12 18 12 15 21 9 3 6 12 2 12' })
 ])
 
-const AssetIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const AssetIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('rect', { x: 3, y: 3, width: 7, height: 7 }),
   h('rect', { x: 14, y: 3, width: 7, height: 7 }),
   h('rect', { x: 14, y: 14, width: 7, height: 7 }),
   h('rect', { x: 3, y: 14, width: 7, height: 7 })
 ])
 
-const MessageIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const MessageIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('path', { d: 'M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z' })
 ])
 
-const TokenIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const TokenIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('circle', { cx: 12, cy: 12, r: 10 }),
   h('path', { d: 'M12 6v6l4 2' })
 ])
 
 // State
 const loading = ref(true)
-const error = ref('')
-const dashboardData = ref<DashboardOverviewData | null>(null)
+const error = ref<string | null>(null)
+
+// Reactive data from API
+const statsData = ref<DashboardStatsData | null>(null)
+const trendData = ref<DashboardTrendData | null>(null)
+const distributionData = ref<DashboardDistributionData | null>(null)
 
 // Chart refs
 const userTrendChart = ref<HTMLDivElement>()
@@ -165,8 +175,9 @@ let charts: ECharts[] = []
 
 // Computed stats cards
 const statsCards = computed(() => {
-  if (!dashboardData.value) return []
-  const stats = dashboardData.value.stats
+  if (!statsData.value) return []
+
+  const stats = statsData.value
 
   return [
     {
@@ -180,7 +191,7 @@ const statsCards = computed(() => {
     {
       label: '今日新增',
       value: formatNumber(stats.todayNewUsers),
-      change: null,
+      change: null as number | null,
       changeText: '今日新增',
       color: 'linear-gradient(135deg, #3B82F6, #6366F1)',
       icon: UsersIcon
@@ -188,7 +199,7 @@ const statsCards = computed(() => {
     {
       label: '活跃用户',
       value: formatNumber(stats.activeUsers),
-      change: null,
+      change: null as number | null,
       changeText: 'DAU',
       color: 'linear-gradient(135deg, #10B981, #34D399)',
       icon: ActivityIcon
@@ -196,7 +207,7 @@ const statsCards = computed(() => {
     {
       label: '今日对话',
       value: formatNumber(stats.todayMessages),
-      change: null,
+      change: null as number | null,
       changeText: '今日消息',
       color: 'linear-gradient(135deg, #8B5CF6, #A78BFA)',
       icon: MessageIcon
@@ -212,7 +223,7 @@ const statsCards = computed(() => {
     {
       label: '今日生成',
       value: formatNumber(stats.todayAssets),
-      change: null,
+      change: null as number | null,
       changeText: '资产数量',
       color: 'linear-gradient(135deg, #14B8A6, #2DD4BF)',
       icon: AssetIcon
@@ -228,7 +239,7 @@ const statsCards = computed(() => {
     {
       label: '用户增长率',
       value: `${stats.userGrowthRate >= 0 ? '+' : ''}${stats.userGrowthRate.toFixed(1)}%`,
-      change: null,
+      change: null as number | null,
       changeText: '较昨日',
       color: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
       icon: ActivityIcon
@@ -236,9 +247,8 @@ const statsCards = computed(() => {
   ]
 })
 
-const topBots = computed(() => {
-  if (!dashboardData.value) return []
-  return dashboardData.value.distributionData.botUsage.slice(0, 5)
+const topBots = computed((): NameValueData[] => {
+  return distributionData.value?.botUsage?.slice(0, 5) || []
 })
 
 // Format number
@@ -251,32 +261,14 @@ function formatNumber(num: number): string {
   return num.toString()
 }
 
-// Fetch data
-async function fetchData() {
-  loading.value = true
-  error.value = ''
-
-  try {
-    const response = await adminDashboardApi.getOverview()
-    dashboardData.value = response.data.data
-    await initCharts()
-  } catch (err: any) {
-    console.error('获取Dashboard数据失败:', err)
-    error.value = err.message || '获取数据失败，请稍后重试'
-  } finally {
-    loading.value = false
-  }
-}
-
-// Initialize charts
+// Initialize charts with real data
 async function initCharts() {
-  if (!dashboardData.value) return
-
-  // Dispose existing charts
   disposeCharts()
 
-  const trend = dashboardData.value.trendData
-  const distribution = dashboardData.value.distributionData
+  const trend = trendData.value
+  const distribution = distributionData.value
+
+  if (!trend || !distribution) return
 
   // User trend chart
   if (userTrendChart.value) {
@@ -450,6 +442,31 @@ function handleResize() {
   charts.forEach(chart => chart.resize())
 }
 
+// Fetch dashboard data
+async function fetchData() {
+  loading.value = true
+  error.value = null
+
+  try {
+    const overviewRes = await adminDashboardApi.getOverview()
+    const data = overviewRes.data
+
+    if (data && data.stats) {
+      statsData.value = data.stats
+      trendData.value = data.trendData
+      distributionData.value = data.distributionData
+    }
+
+    await nextTick()
+    initCharts()
+  } catch (e: any) {
+    error.value = e?.message || '加载仪表盘数据失败'
+    console.error('Dashboard fetch error:', e)
+  } finally {
+    loading.value = false
+  }
+}
+
 onMounted(() => {
   fetchData()
   window.addEventListener('resize', handleResize)
@@ -466,48 +483,6 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 24px;
-}
-
-/* Loading State */
-.loading-container,
-.error-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 400px;
-  gap: 16px;
-}
-
-.loading-spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid rgba(255, 255, 255, 0.1);
-  border-top-color: #F59E0B;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-.error-container p {
-  color: #EF4444;
-}
-
-.retry-btn {
-  padding: 8px 16px;
-  background: rgba(239, 68, 68, 0.2);
-  border: 1px solid #EF4444;
-  border-radius: 8px;
-  color: #EF4444;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.retry-btn:hover {
-  background: rgba(239, 68, 68, 0.3);
 }
 
 /* Stats Grid */
@@ -682,5 +657,39 @@ onUnmounted(() => {
   .charts-row {
     grid-template-columns: 1fr;
   }
+}
+
+/* Loading & Error states */
+.loading-state, .error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 400px;
+  color: rgba(255, 255, 255, 0.6);
+  gap: 16px;
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid rgba(255, 255, 255, 0.1);
+  border-top-color: #3B82F6;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.retry-btn {
+  padding: 8px 20px;
+  background: linear-gradient(135deg, #3B82F6, #6366F1);
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 14px;
 }
 </style>

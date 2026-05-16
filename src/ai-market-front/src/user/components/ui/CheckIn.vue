@@ -41,7 +41,9 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { authApi } from '@/shared/api'
+import { useToast } from '@/shared/composables/useToast'
 
+const toast = useToast()
 const hasCheckedIn = ref(false)
 const checking = ref(false)
 const todayPoints = ref(0)
@@ -74,7 +76,7 @@ const handleCheckIn = async () => {
   } catch (error: any) {
     console.error('签到失败:', error)
     if (error.response?.data?.message) {
-      alert(error.response.data.message)
+      toast.error(error.response.data.message)
     }
   } finally {
     checking.value = false

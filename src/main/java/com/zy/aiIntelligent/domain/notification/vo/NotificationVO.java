@@ -20,6 +20,11 @@ public class NotificationVO {
     private Long id;
 
     /**
+     * 用户ID
+     */
+    private Long userId;
+
+    /**
      * 通知类型：1-系统通知，2-活动通知，3-订单通知，4-积分通知，5-互动通知
      */
     private Integer type;

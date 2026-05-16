@@ -2,9 +2,13 @@ package com.zy.aiIntelligent.domain.notification.entities;
 
 import com.baomidou.mybatisplus.annotation.*;
 import com.zy.aiIntelligent.domain.notification.enums.NotificationType;
+import com.zy.aiIntelligent.shared.entities.BaseEntity;
+import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -14,8 +18,11 @@ import java.time.LocalDateTime;
  * @since 2026-03-24
  */
 @Data
+@SuperBuilder
+@NoArgsConstructor
+@EqualsAndHashCode(callSuper = true)
 @TableName("notification")
-public class Notification {
+public class Notification extends BaseEntity {
 
     /**
      * 通知ID
@@ -46,53 +53,51 @@ public class Notification {
     /**
      * 跳转链接
      */
+    @TableField("link_url")
     private String linkUrl;
 
     /**
      * 链接类型：route(路由跳转)，url(外部链接)，none(无跳转)
      */
+    @TableField("link_type")
     private String linkType;
 
     /**
      * 是否已读：0-未读，1-已读
      */
+    @TableField("is_read")
     private Boolean isRead;
 
     /**
      * 阅读时间
      */
+    @TableField("read_at")
     private LocalDateTime readAt;
 
     /**
      * 关联业务ID
      */
+    @TableField("ref_id")
     private Long refId;
 
     /**
      * 关联业务类型
      */
+    @TableField("ref_type")
     private String refType;
 
     /**
      * 扩展数据（JSON格式）
      */
+    @TableField("extra_data")
     private String extraData;
 
     /**
-     * 是否删除：0-未删除，1-已删除
+     * 覆盖父类deleted字段，使@SuperBuilder正确处理默认值
      */
+    @Builder.Default
     @TableLogic
-    private Boolean deleted;
-
-    /**
-     * 创建时间
-     */
-    private LocalDateTime createdAt;
-
-    /**
-     * 更新时间
-     */
-    private LocalDateTime updatedAt;
+    private Boolean deleted = false;
 
     /**
      * 获取通知类型枚举
@@ -105,6 +110,8 @@ public class Notification {
      * 设置通知类型
      */
     public void setTypeEnum(NotificationType typeEnum) {
-        this.type = typeEnum.getCode();
+        if (typeEnum != null) {
+            this.type = typeEnum.getCode();
+        }
     }
 }

@@ -32,7 +32,7 @@
     </div>
 
     <!-- 思考步骤列表 -->
-    <div class="thinking-steps" v-show="isExpanded || isThinking">
+    <div class="thinking-steps" v-show="isExpanded">
       <div
         v-for="(step, index) in steps"
         :key="index"
@@ -84,12 +84,8 @@ const defaultSteps = ref<ThinkingStep[]>([])
 
 const steps = computed(() => props.steps || defaultSteps.value)
 
-// 支持外部控制展开状态（思考完成后自动展开）
-watch(() => props.expanded, (newVal) => {
-  if (newVal && !props.isThinking) {
-    isExpanded.value = true
-  }
-}, { immediate: true })
+// 不再自动展开：StageTags作为主要进度指示，Thinking Timeline仅作为详情补充
+// 用户可以点击手动展开查看详细步骤
 
 const statusClass = computed(() => ({
   thinking: props.isThinking,
@@ -162,12 +158,13 @@ defineExpose({
 
 <style scoped>
 .agent-thinking {
-  background: rgba(59, 130, 246, 0.05);
-  border: 1px solid rgba(59, 130, 246, 0.2);
-  border-radius: 12px;
-  margin-bottom: 12px;
+  background: rgba(59, 130, 246, 0.06);
+  border: 1px solid rgba(59, 130, 246, 0.25);
+  border-radius: 14px;
+  margin-bottom: 16px;
   overflow: hidden;
   transition: all 0.3s ease;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
 }
 
 .agent-thinking.expanded {
@@ -184,7 +181,7 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  padding: 14px 18px;
   cursor: pointer;
   user-select: none;
   transition: background 0.2s;
@@ -222,18 +219,18 @@ defineExpose({
 }
 
 .status-text {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
-  color: #999;
+  color: #bbb;
 }
 
 .step-count {
-  font-size: 11px;
-  padding: 2px 8px;
+  font-size: 12px;
+  padding: 3px 10px;
   background: rgba(0, 0, 0, 0.3);
-  border-radius: 10px;
-  color: #666;
-  margin-left: 8px;
+  border-radius: 12px;
+  color: #888;
+  margin-left: 10px;
 }
 
 .agent-thinking.completed .step-count {
@@ -268,13 +265,13 @@ defineExpose({
 
 /* 思考步骤 */
 .thinking-steps {
-  padding: 0 16px 16px;
+  padding: 0 18px 18px;
 }
 
 .thinking-step {
   display: flex;
-  gap: 12px;
-  padding: 12px 0;
+  gap: 14px;
+  padding: 14px 0;
   position: relative;
 }
 
@@ -286,8 +283,8 @@ defineExpose({
 }
 
 .step-dot {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: #333;
   border: 2px solid #444;
@@ -351,14 +348,14 @@ defineExpose({
 }
 
 .step-title {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   color: #e5e5e5;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .thinking-step.pending .step-title {
-  color: #666;
+  color: #777;
 }
 
 .thinking-step.active .step-title {
@@ -366,32 +363,32 @@ defineExpose({
 }
 
 .step-description {
-  font-size: 12px;
-  color: #999;
-  line-height: 1.5;
+  font-size: 13px;
+  color: #aaa;
+  line-height: 1.6;
 }
 
 .step-details {
-  margin-top: 8px;
+  margin-top: 10px;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
 }
 
 .detail-item {
-  font-size: 11px;
+  font-size: 12px;
   background: rgba(0, 0, 0, 0.3);
-  border-radius: 6px;
-  padding: 4px 10px;
+  border-radius: 8px;
+  padding: 6px 12px;
 }
 
 .detail-label {
-  color: #666;
-  margin-right: 4px;
+  color: #777;
+  margin-right: 6px;
 }
 
 .detail-value {
-  color: #999;
+  color: #bbb;
 }
 
 .thinking-step.active .detail-value {

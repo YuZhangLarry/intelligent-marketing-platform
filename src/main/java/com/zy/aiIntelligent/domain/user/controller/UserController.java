@@ -89,10 +89,10 @@ public class UserController {
                 return Result.error("只支持图片文件");
             }
 
-            // 验证文件大小（最大5MB）
-            long maxSize = 5 * 1024 * 1024;
+            // 验证文件大小（最大10MB）
+            long maxSize = 10 * 1024 * 1024;
             if (file.getSize() > maxSize) {
-                return Result.error("图片大小不能超过5MB");
+                return Result.error("图片大小不能超过10MB");
             }
 
             // 使用FileManageService上传（支持MD5去重）

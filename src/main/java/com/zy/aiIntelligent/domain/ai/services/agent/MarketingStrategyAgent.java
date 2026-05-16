@@ -55,7 +55,9 @@ public class MarketingStrategyAgent extends BaseAgent {
                         "budget", "timeline", "marketing_goal",
                         "market_analysis", "marketing_strategy", "marketing_content",
                         "score", "feedback", "improvement_suggestions_text",
-                        "optimization_count", "extracted_info", "original_query"
+                        "optimization_count", "extracted_info", "original_query",
+                        "flow_status", "validation_passed", "need_more_info",
+                        "missing_fields", "prompt_message", "error_message"
                 )
                 // 添加节点
                 .addNode("extract_info", infoExtractionNode)

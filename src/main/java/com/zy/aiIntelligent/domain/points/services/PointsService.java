@@ -10,6 +10,8 @@ import com.zy.aiIntelligent.domain.points.mapper.PointsHistoryMapper;
 import com.zy.aiIntelligent.domain.points.mapper.PointsMapper;
 import com.zy.aiIntelligent.domain.points.vo.RechargePackageVO;
 import com.zy.aiIntelligent.domain.points.vo.RechargeResponse;
+import com.zy.aiIntelligent.domain.user.entities.User;
+import com.zy.aiIntelligent.domain.user.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -17,8 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 积分服务
@@ -33,6 +35,7 @@ public class PointsService {
 
     private final PointsMapper pointsMapper;
     private final PointsHistoryMapper pointsHistoryMapper;
+    private final UserMapper userMapper;
 
     /**
      * 获取用户积分账户，如果不存在则创建
@@ -235,6 +238,41 @@ public class PointsService {
         LambdaQueryWrapper<PointsHistory> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(PointsHistory::getUserId, userId);
         return pointsHistoryMapper.selectCount(wrapper);
+    }
+
+    /**
+     * 管理员分页查询所有用户积分记录
+     *
+     * @param page   页码（从1开始）
+     * @param size   每页大小
+     * @param keyword 搜索关键词（匹配用户ID或备注）
+     * @param type   积分类型：1-收入，2-支出，null-全部
+     * @return 分页结果
+     */
+    public Page<PointsHistory> pageAllHistory(int page, int size, String keyword, Integer type) {
+        LambdaQueryWrapper<PointsHistory> wrapper = new LambdaQueryWrapper<>();
+
+        if (keyword != null && !keyword.isBlank()) {
+            wrapper.and(w -> w
+                .like(PointsHistory::getRemark, keyword)
+                .or()
+                .eq(PointsHistory::getUserId, safeParseLong(keyword))
+            );
+        }
+        if (type != null && type > 0) {
+            wrapper.eq(PointsHistory::getType, type);
+        }
+        wrapper.orderByDesc(PointsHistory::getCreatedAt);
+
+        return pointsHistoryMapper.selectPage(new Page<>(page, size), wrapper);
+    }
+
+    private Long safeParseLong(String s) {
+        try {
+            return Long.parseLong(s);
+        } catch (NumberFormatException e) {
+            return -1L;
+        }
     }
 
     /**
@@ -545,6 +583,19 @@ public class PointsService {
         wrapper.eq(PointsHistory::getUserId, userId);
         wrapper.eq(PointsHistory::getType, PointsType.EXPENSE.getCode());
         return pointsHistoryMapper.selectCount(wrapper);
+    }
+
+    /**
+     * 批量获取用户ID到用户名的映射
+     *
+     * @param userIds 用户ID集合
+     * @return userId -> username 映射
+     */
+    public Map<Long, String> getUsernameMap(Set<Long> userIds) {
+        if (userIds.isEmpty()) return Collections.emptyMap();
+        List<User> users = userMapper.selectBatchIds(userIds);
+        return users.stream()
+                .collect(Collectors.toMap(User::getId, User::getUsername, (a, b) -> a));
     }
 
     /**

@@ -78,14 +78,26 @@ public class SqlMemoryAdvisor implements BaseChatMemoryAdvisor {
 
             Long userId = Long.valueOf(userIdStr);
 
+            // 从上下文获取botId和modeType，用于按机器人/模式筛选历史
+            String botId = (String) context.get("botId");
+            String modeTypeStr = (String) context.get("modeType");
+            ModeType modeType = (modeTypeStr != null && !modeTypeStr.isEmpty())
+                    ? ModeType.valueOf(modeTypeStr) : null;
+
+            // 构建查询条件：按userId查询，可选按botId和modeType筛选
+            var queryWrapper = new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<AiMessage>()
+                    .eq(AiMessage::getUserId, userId);
+            if (botId != null && !botId.isEmpty()) {
+                queryWrapper.eq(AiMessage::getBotId, botId);
+            }
+            if (modeType != null) {
+                queryWrapper.eq(AiMessage::getModeType, modeType);
+            }
+            queryWrapper.orderByDesc(AiMessage::getCreatedAt)
+                    .last("LIMIT " + MEMORY_LIMIT);
+
             // 从数据库加载历史消息
-            List<AiMessage> historyMessages = aiMessageMapper.selectList(
-                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<AiMessage>()
-                            .eq(AiMessage::getUserId, userId)
-                            .eq(AiMessage::getModeType, ModeType.DIALOGUE)
-                            .orderByDesc(AiMessage::getCreatedAt)
-                            .last("LIMIT " + MEMORY_LIMIT)
-            );
+            List<AiMessage> historyMessages = aiMessageMapper.selectList(queryWrapper);
 
             if (!historyMessages.isEmpty()) {
                 // 反转顺序，使消息按时间正序排列
@@ -153,28 +165,41 @@ public class SqlMemoryAdvisor implements BaseChatMemoryAdvisor {
             String aiResponse = extractAIResponse(chatClientResponse);
 
             if (StringUtils.hasText(aiResponse)) {
+                // 从上下文获取botId和modeType
+                String botId = (String) context.get("botId");
+                String modeTypeStr = (String) context.get("modeType");
+                ModeType modeType = ModeType.DIALOGUE;
+                if (modeTypeStr != null && !modeTypeStr.isEmpty()) {
+                    try {
+                        modeType = ModeType.valueOf(modeTypeStr);
+                    } catch (IllegalArgumentException e) {
+                        log.warn("Unknown modeType: {}, fallback to DIALOGUE", modeTypeStr);
+                    }
+                }
+
                 // 保存用户消息
                 AiMessage userMsg = new AiMessage();
                 userMsg.setUserId(userId);
-                // 注意：AiMessage没有conversationId字段，使用botId代替或留空
-                // userMsg.setConversationId(conversationId);
+                userMsg.setBotId(botId);
                 userMsg.setContent(userQuery);
                 userMsg.setRole(MessageRole.USER);
-                userMsg.setModeType(ModeType.DIALOGUE);
+                userMsg.setModeType(modeType);
                 userMsg.setTokens(0);
+                userMsg.setDeleted(false);
                 aiMessageMapper.insert(userMsg);
 
                 // 保存助手消息
                 AiMessage assistantMsg = new AiMessage();
                 assistantMsg.setUserId(userId);
-                // assistantMsg.setConversationId(conversationId);
+                assistantMsg.setBotId(botId);
                 assistantMsg.setContent(aiResponse);
                 assistantMsg.setRole(MessageRole.ASSISTANT);
-                assistantMsg.setModeType(ModeType.DIALOGUE);
+                assistantMsg.setModeType(modeType);
                 assistantMsg.setTokens(0);
+                assistantMsg.setDeleted(false);
                 aiMessageMapper.insert(assistantMsg);
 
-                log.debug("Saved conversation to database, userId: {}, conversationId: {}", userId, conversationId);
+                log.debug("Saved conversation to database, userId: {}, botId: {}, modeType: {}", userId, botId, modeType);
             }
 
         } catch (Exception e) {

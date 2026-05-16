@@ -126,37 +126,37 @@ import {
 import type { NavItem, DropdownItem, ModeOption } from '../index'
 
 // 图标组件
-const HomeIcon = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const HomeIcon = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('path', { d: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' }),
   h('polyline', { points: '9 22 9 12 15 12 15 22' })
 ])
 
-const SparkleIcon = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const SparkleIcon = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('path', { d: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z' })
 ])
 
-const FolderIcon = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const FolderIcon = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('path', { d: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z' })
 ])
 
-const GridIcon = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const GridIcon = () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('rect', { x: '3', y: '3', width: '7', height: '7' }),
   h('rect', { x: '14', y: '3', width: '7', height: '7' }),
   h('rect', { x: '14', y: '14', width: '7', height: '7' }),
   h('rect', { x: '3', y: '14', width: '7', height: '7' })
 ])
 
-const AutoIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const AutoIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('circle', { cx: '12', cy: '12', r: '10' }),
   h('path', { d: 'M12 6v6l4 2' })
 ])
 
-const SearchIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const SearchIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('circle', { cx: '11', cy: '11', r: '8' }),
   h('path', { d: 'm21 21-4.35-4.35' })
 ])
 
-const PaletteIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const PaletteIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('circle', { cx: '13.5', cy: '6.5', r: '.5' }),
   h('circle', { cx: '17.5', cy: '10.5', r: '.5' }),
   h('circle', { cx: '8.5', cy: '7.5', r: '.5' }),
@@ -164,29 +164,29 @@ const PaletteIcon = () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24'
   h('path', { d: 'M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z' })
 ])
 
-const CanvasIcon = () => h('svg', { width: 32, height: 32, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const CanvasIcon = () => h('svg', { width: 32, height: 32, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('rect', { x: '3', y: '3', width: '18', height: '18', rx: '2' }),
   h('circle', { cx: '8.5', cy: '8.5', r: '1.5' }),
   h('polyline', { points: '21 15 16 10 5 21' })
 ])
 
-const ImageIcon = () => h('svg', { width: 32, height: 32, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const ImageIcon = () => h('svg', { width: 32, height: 32, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('rect', { x: '3', y: '3', width: '18', height: '18', rx: '2', ry: '2' }),
   h('circle', { cx: '8.5', cy: '8.5', r: '1.5' }),
   h('polyline', { points: '21 15 16 10 5 21' })
 ])
 
-const VideoIcon = () => h('svg', { width: 32, height: 32, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const VideoIcon = () => h('svg', { width: 32, height: 32, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('polygon', { points: '23 7 16 12 23 17 23 7' }),
   h('rect', { x: '1', y: '5', width: '15', height: '14', rx: '2', ry: '2' })
 ])
 
-const UserIcon = () => h('svg', { width: 32, height: 32, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const UserIcon = () => h('svg', { width: 32, height: 32, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('path', { d: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2' }),
   h('circle', { cx: '12', cy: '7', r: '4' })
 ])
 
-const MicIcon = () => h('svg', { width: 32, height: 32, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const MicIcon = () => h('svg', { width: 32, height: 32, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('path', { d: 'M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z' }),
   h('path', { d: 'M19 10v2a7 7 0 0 1-14 0v-2' }),
   h('line', { x1: '12', y1: '19', x2: '12', y2: '23' }),
@@ -211,14 +211,14 @@ const memberInfo = {
 const sidebarActions = {
   api: {
     title: 'API',
-    icon: () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+    icon: () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
       h('path', { d: 'M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5' })
     ]),
     onClick: () => console.log('API clicked')
   },
   settings: {
     title: 'Settings',
-    icon: () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+    icon: () => h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
       h('line', { x1: 3, y1: 12, x2: 21, y2: 12 }),
       h('line', { x1: 3, y1: 6, x2: 21, y2: 6 }),
       h('line', { x1: 3, y1: 18, x2: 21, y2: 18 })

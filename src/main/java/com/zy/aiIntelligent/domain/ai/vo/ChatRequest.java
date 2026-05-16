@@ -90,4 +90,9 @@ public class ChatRequest {
      * 用于根据botId+userId获取历史消息
      */
     private String botId;
+
+    /**
+     * 已收集的信息（AGENT模式下，用于补充信息请求的回传）
+     */
+    private Map<String, Object> collectedInfo;
 }

@@ -40,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 
 const props = defineProps<{
   modelValue: string
@@ -64,6 +64,14 @@ const inputValue = computed({
 
 const canSend = computed(() => {
   return inputValue.value.trim().length > 0 && !props.disabled
+})
+
+// 确保 modelValue 清空时 textarea 同步清空
+watch(() => props.modelValue, (newVal) => {
+  if (!newVal && textareaRef.value) {
+    textareaRef.value.value = ''
+    nextTick(() => adjustHeight())
+  }
 })
 
 const handleInput = () => {
@@ -105,18 +113,19 @@ export default {
 .input-wrapper {
   display: flex;
   align-items: flex-end;
-  gap: 12px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 18px;
-  padding: 10px 16px;
+  gap: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 22px;
+  padding: 14px 18px;
   transition: all 0.3s;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
 }
 
 .input-wrapper.focused {
   border-color: rgba(59, 130, 246, 0.5);
-  background: rgba(255, 255, 255, 0.05);
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15), 0 4px 20px rgba(0, 0, 0, 0.2);
 }
 
 .chat-textarea {
@@ -125,26 +134,27 @@ export default {
   border: none;
   outline: none;
   color: #fff;
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: 16px;
+  line-height: 1.6;
   resize: none;
-  max-height: 120px;
+  max-height: 140px;
   font-family: inherit;
+  padding: 2px 0;
 }
 
 .chat-textarea::placeholder {
-  color: #666;
+  color: #777;
 }
 
 .send-btn {
-  width: 40px;
-  height: 40px;
+  width: 46px;
+  height: 46px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.06);
   border: none;
-  border-radius: 12px;
+  border-radius: 14px;
   color: #666;
   cursor: not-allowed;
   transition: all 0.3s;
@@ -155,11 +165,16 @@ export default {
   background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
   color: #fff;
   cursor: pointer;
+  box-shadow: 0 4px 15px rgba(59, 130, 246, 0.3);
 }
 
 .send-btn.active:hover {
-  transform: scale(1.05);
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+  transform: scale(1.08);
+  box-shadow: 0 6px 20px rgba(59, 130, 246, 0.5);
+}
+
+.send-btn.active:active {
+  transform: scale(1);
 }
 
 .input-hint {
@@ -167,8 +182,8 @@ export default {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  font-size: 11px;
-  color: #666;
-  margin-top: 12px;
+  font-size: 12px;
+  color: #777;
+  margin-top: 14px;
 }
 </style>

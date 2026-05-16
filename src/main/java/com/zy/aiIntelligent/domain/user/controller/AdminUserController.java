@@ -42,6 +42,7 @@ public class AdminUserController {
      * @param page     页码
      * @param size     每页大小
      * @param username 用户名（可选）
+     * @param roleId   角色ID（可选）
      * @return 用户分页数据
      */
     @GetMapping("/page")
@@ -49,11 +50,12 @@ public class AdminUserController {
     public Result<IPage<UserVO>> pageUsers(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String username) {
+            @RequestParam(required = false) String username,
+            @RequestParam(required = false) Long roleId) {
 
-        log.info("分页查询用户列表，page: {}, size: {}, username: {}", page, size, username);
+        log.info("分页查询用户列表，page: {}, size: {}, username: {}, roleId: {}", page, size, username, roleId);
 
-        IPage<User> userPage = userService.page(page, size, username);
+        IPage<User> userPage = userService.page(page, size, username, roleId);
 
         // 转换为VO
         IPage<UserVO> voPage = new Page<>(userPage.getCurrent(), userPage.getSize(), userPage.getTotal());

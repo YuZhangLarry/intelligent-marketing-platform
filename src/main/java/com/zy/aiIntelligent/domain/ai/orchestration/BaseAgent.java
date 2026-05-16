@@ -4,6 +4,7 @@ import com.alibaba.cloud.ai.graph.CompiledGraph;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.action.EdgeAction;
 import com.alibaba.cloud.ai.graph.exception.GraphStateException;
+import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -24,15 +25,39 @@ public abstract class BaseAgent {
     protected AgentOrchestrator orchestrator;
 
     /**
+     * 缓存的编译后图（只编译一次，线程安全复用）
+     */
+    private CompiledGraph cachedGraph;
+
+    /**
      * 定义Agent流程
      */
     protected abstract AgentOrchestrator.AgentDefinition defineAgent();
 
     /**
-     * 编译Agent
+     * 初始化：编译Agent图（只执行一次）
+     */
+    @PostConstruct
+    public void init() {
+        try {
+            AgentOrchestrator.AgentDefinition definition = defineAgent();
+            this.cachedGraph = orchestrator.compile(definition);
+            log.info("Agent图预编译完成: {}", definition.getName());
+        } catch (GraphStateException e) {
+            log.error("Agent图预编译失败", e);
+            throw new RuntimeException("Agent图预编译失败: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 获取编译后的Agent图（返回缓存实例）
      */
     public CompiledGraph compile() throws GraphStateException {
-        return orchestrator.compile(defineAgent());
+        if (cachedGraph == null) {
+            // 降级：如果初始化失败，尝试重新编译
+            init();
+        }
+        return cachedGraph;
     }
 
     /**

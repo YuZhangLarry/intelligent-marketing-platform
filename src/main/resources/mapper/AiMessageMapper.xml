@@ -87,7 +87,7 @@
         WHERE user_id = #{userId}
           AND bot_id = #{botId}
           AND deleted = 0
-        ORDER BY created_at ASC
+        ORDER BY created_at DESC
         <if test="limit != null">
             LIMIT #{limit}
         </if>

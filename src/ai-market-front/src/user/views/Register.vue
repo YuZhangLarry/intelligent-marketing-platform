@@ -55,15 +55,17 @@
               <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
               <circle cx="12" cy="7" r="4"/>
             </svg>
-            <span>用户名</span>
+            <span>昵称</span>
           </label>
           <input
             v-model="form.username"
             type="text"
             class="form-input"
-            placeholder="请输入用户名"
-            required
+            :class="{ 'error': fieldErrors.username }"
+            placeholder="请输入昵称"
+            @blur="validateUsername"
           >
+          <p v-if="fieldErrors.username" class="error-text">{{ fieldErrors.username }}</p>
         </div>
 
         <div class="form-group">
@@ -77,10 +79,12 @@
             v-model="form.phone"
             type="tel"
             class="form-input"
+            :class="{ 'error': fieldErrors.phone }"
             placeholder="请输入手机号"
             maxlength="11"
-            required
+            @blur="validatePhone"
           >
+          <p v-if="fieldErrors.phone" class="error-text">{{ fieldErrors.phone }}</p>
         </div>
 
         <div class="form-group">
@@ -96,8 +100,9 @@
               v-model="form.password"
               :type="showPassword ? 'text' : 'password'"
               class="form-input"
+              :class="{ 'error': fieldErrors.password }"
               placeholder="至少8位字符"
-              required
+              @blur="validatePassword"
             >
             <button
               type="button"
@@ -125,6 +130,7 @@
             </div>
             <span class="strength-text">{{ strengthText }}</span>
           </div>
+          <p v-if="fieldErrors.password" class="error-text">{{ fieldErrors.password }}</p>
         </div>
 
         <div class="form-group">
@@ -140,9 +146,9 @@
               v-model="form.confirmPassword"
               :type="showConfirmPassword ? 'text' : 'password'"
               class="form-input"
-              :class="{ 'error': !passwordsMatch && form.confirmPassword }"
+              :class="{ 'error': fieldErrors.confirmPassword }"
               placeholder="请再次输入密码"
-              required
+              @blur="validateConfirmPassword"
             >
             <button
               type="button"
@@ -159,7 +165,7 @@
               </svg>
             </button>
           </div>
-          <p v-if="!passwordsMatch && form.confirmPassword" class="error-text">密码不一致</p>
+          <p v-if="fieldErrors.confirmPassword" class="error-text">{{ fieldErrors.confirmPassword }}</p>
         </div>
 
         <div class="form-group">
@@ -175,8 +181,9 @@
               v-model="form.code"
               type="text"
               class="form-input code-input"
+              :class="{ 'error': fieldErrors.code }"
               placeholder="请输入验证码"
-              required
+              @blur="validateCode"
             >
             <button
               type="button"
@@ -187,6 +194,7 @@
               {{ sendingCode ? '发送中...' : countdown > 0 ? `${countdown}s` : '发送验证码' }}
             </button>
           </div>
+          <p v-if="fieldErrors.code" class="error-text">{{ fieldErrors.code }}</p>
         </div>
 
         <label class="agreement-label">
@@ -284,10 +292,70 @@ const form = reactive({
   agreeTerms: false
 })
 
+const fieldErrors = reactive({
+  username: '',
+  phone: '',
+  password: '',
+  confirmPassword: '',
+  code: ''
+})
+
 const passwordsMatch = computed(() => {
   if (!form.confirmPassword) return true
   return form.password === form.confirmPassword
 })
+
+const validateUsername = () => {
+  if (!form.username.trim()) {
+    fieldErrors.username = '请输入昵称'
+  } else if (form.username.length < 3) {
+    fieldErrors.username = '昵称至少3个字符'
+  } else {
+    fieldErrors.username = ''
+  }
+}
+
+const validatePhone = () => {
+  if (!form.phone) {
+    fieldErrors.phone = '请输入手机号'
+  } else if (!/^1[3-9]\d{9}$/.test(form.phone)) {
+    fieldErrors.phone = '请输入正确的手机号'
+  } else {
+    fieldErrors.phone = ''
+  }
+}
+
+const validatePassword = () => {
+  if (!form.password) {
+    fieldErrors.password = '请输入密码'
+  } else if (form.password.length < 6) {
+    fieldErrors.password = '密码至少6个字符'
+  } else {
+    fieldErrors.password = ''
+  }
+  // 密码变化时重新校验确认密码
+  if (form.confirmPassword) {
+    validateConfirmPassword()
+  }
+}
+
+const validateConfirmPassword = () => {
+  if (!form.confirmPassword) {
+    fieldErrors.confirmPassword = '请再次输入密码'
+  } else if (form.password !== form.confirmPassword) {
+    fieldErrors.confirmPassword = '两次输入的密码不一致'
+  } else {
+    fieldErrors.confirmPassword = ''
+  }
+}
+
+const validateCode = () => {
+  if (!form.code) {
+    fieldErrors.code = '请输入验证码'
+  } else {
+    fieldErrors.code = ''
+  }
+}
 
 // Password strength calculation
 const passwordStrength = computed(() => {
@@ -328,41 +396,21 @@ const handleRegister = async () => {
   errorMessage.value = ''
   successMessage.value = ''
 
-  // 表单验证
-  if (!form.username.trim()) {
-    errorMessage.value = '请输入用户名'
-    return
-  }
-  if (form.username.length < 3) {
-    errorMessage.value = '用户名至少3个字符'
-    return
-  }
-  if (!form.phone) {
-    errorMessage.value = '请输入手机号'
-    return
-  }
-  if (!/^1[3-9]\d{9}$/.test(form.phone)) {
-    errorMessage.value = '请输入正确的手机号'
-    return
-  }
-  if (!form.code) {
-    errorMessage.value = '请输入验证码'
-    return
-  }
-  if (!form.password) {
-    errorMessage.value = '请输入密码'
-    return
-  }
-  if (form.password.length < 6) {
-    errorMessage.value = '密码至少6个字符'
-    return
-  }
-  if (!passwordsMatch.value) {
-    errorMessage.value = '两次输入的密码不一致'
-    return
-  }
+  // 触发所有字段的失焦校验
+  validateUsername()
+  validatePhone()
+  validatePassword()
+  validateConfirmPassword()
+  validateCode()
+
   if (!form.agreeTerms) {
     errorMessage.value = '请阅读并同意用户协议和隐私政策'
+    return
+  }
+
+  const hasError = fieldErrors.username || fieldErrors.phone || fieldErrors.password || fieldErrors.confirmPassword || fieldErrors.code
+  if (hasError) {
+    errorMessage.value = '请修正表单中的错误'
     return
   }
 

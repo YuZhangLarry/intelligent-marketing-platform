@@ -1,18 +1,40 @@
 package com.zy.aiIntelligent.domain.ai.service;
 
+import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatModel;
+import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zy.aiIntelligent.config.VolcengineImageConfig;
+import com.zy.aiIntelligent.domain.asset.entities.Asset;
+import com.zy.aiIntelligent.domain.asset.enums.AssetType;
+import com.zy.aiIntelligent.domain.asset.services.AssetService;
+import com.zy.aiIntelligent.domain.ai.chain.AiRequestChain;
+import com.zy.aiIntelligent.domain.ai.chain.AiRequestContext;
+import com.zy.aiIntelligent.infrastructure.video.VideoProcessingService;
 import com.zy.aiIntelligent.shared.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 视频生成服务
@@ -34,10 +56,27 @@ public class VideoService {
 
     private final VolcengineImageConfig config;
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final AssetService assetService;
+    private final DashScopeChatModel chatModel;
+    private final VideoProcessingService videoProcessingService;
+    private final AiRequestChain aiRequestChain;
+    private final com.zy.aiIntelligent.domain.config.service.SystemConfigService systemConfigService;
+    private final com.zy.aiIntelligent.domain.points.services.PointsService pointsService;
+
+    // 文件存储配置
+    @Value("${file.upload.base-path:uploads}")
+    private String basePath;
+
+    @Value("${file.upload.url-prefix:/api/file}")
+    private String urlPrefix;
 
     // 火山方舟视频生成API endpoint (正确地址)
     private static final String VIDEO_API_URL = "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks";
     private static final String VIDEO_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks";
+
+    // 任务状态缓存：避免重复请求外部API（终端状态缓存10分钟）
+    private final ConcurrentHashMap<String, VideoGenerationStatusResponse> taskStatusCache = new ConcurrentHashMap<>();
+    private static final long CACHE_TTL_MS = 10 * 60 * 1000; // 10分钟
 
     /**
      * 营销风格视频提示词模板
@@ -59,12 +98,27 @@ public class VideoService {
      * 生成视频（异步任务）
      *
      * @param request 视频生成请求参数
+     * @param userId  当前用户ID（由Controller传入，避免异步线程中Sa-Token上下文丢失）
      * @return 任务ID和状态
      */
-    public VideoGenerationResponse generateVideo(VideoGenerationRequest request) {
+    public VideoGenerationResponse generateVideo(VideoGenerationRequest request, Long userId) {
         try {
-            log.info("开始生成视频，mode: {}, prompt: {}", request.getMode(), request.getPrompt());
+            log.info("开始生成视频，mode: {}, prompt: {}, userId: {}", request.getMode(), request.getPrompt(), userId);
 
+            // 违禁词检查（责任链 - 仅敏感词）
+            aiRequestChain.execute(AiRequestContext.builder()
+                    .userId(userId)
+                    .content(request.getPrompt())
+                    .build());
+
+            // 检查积分余额
+            int cost = systemConfigService.getInteger("ai.video_generate_cost", 50);
+            java.math.BigDecimal costDecimal = new java.math.BigDecimal(cost);
+            if (!pointsService.hasEnoughPoints(userId, costDecimal)) {
+                throw new BusinessException(402, "积分不足，需要" + cost + "积分，当前余额不足，请先充值");
+            }
+
+            // 先生成视频（异步任务）
             // 构建请求体
             Map<String, Object> requestBody = buildRequestBody(request);
             String jsonBody = objectMapper.writeValueAsString(requestBody);
@@ -75,7 +129,16 @@ public class VideoService {
             String response = sendRequest(VIDEO_API_URL, buildHeaders(), jsonBody);
 
             // 解析响应
-            return parseVideoResponse(response);
+            VideoGenerationResponse videoResponse = parseVideoResponse(response);
+
+            // 任务提交成功后扣减积分
+            if (videoResponse.getCode() == 200 && videoResponse.getTaskId() != null) {
+                pointsService.deductPoints(userId, costDecimal,
+                        com.zy.aiIntelligent.domain.points.enums.PointsSource.AI_VIDEO_GENERATE,
+                        videoResponse.getTaskId(), "VIDEO", "AI视频生成消耗" + cost + "积分");
+            }
+
+            return videoResponse;
 
         } catch (Exception e) {
             log.error("生成视频失败", e);
@@ -90,12 +153,38 @@ public class VideoService {
      * @return 任务状态和结果
      */
     public VideoGenerationStatusResponse getTaskStatus(String taskId) {
+        // 先检查缓存中的终端状态
+        VideoGenerationStatusResponse cached = taskStatusCache.get(taskId);
+        if (cached != null) {
+            long cacheAge = System.currentTimeMillis() - cached.getCompletedAt();
+            if (cacheAge < CACHE_TTL_MS) {
+                log.debug("从缓存返回任务状态，taskId: {}, status: {}", taskId, cached.getStatus());
+                return cached;
+            } else {
+                taskStatusCache.remove(taskId);
+            }
+        }
+
         try {
             String url = VIDEO_BASE_URL + "/" + taskId;
 
             String response = sendGetRequest(url, buildHeaders());
 
-            return parseStatusResponse(response);
+            VideoGenerationStatusResponse result = parseStatusResponse(response);
+
+            // 终端状态写入缓存
+            if (result.getStatus() != null &&
+                ("succeeded".equals(result.getStatus()) ||
+                 "failed".equals(result.getStatus()) ||
+                 "cancelled".equals(result.getStatus()))) {
+                if (result.getCompletedAt() == null) {
+                    result.setCompletedAt(System.currentTimeMillis());
+                }
+                taskStatusCache.put(taskId, result);
+                log.debug("任务终端状态缓存，taskId: {}, status: {}", taskId, result.getStatus());
+            }
+
+            return result;
 
         } catch (Exception e) {
             log.error("查询任务状态失败", e);
@@ -266,7 +355,9 @@ public class VideoService {
             );
 
             log.info("GET响应状态码: {}", response.getStatusCode());
-            return response.getBody();
+            String body = response.getBody();
+            log.debug("GET响应内容: {}", body);
+            return body;
 
         } catch (Exception e) {
             log.error("发送GET请求失败", e);
@@ -314,12 +405,9 @@ public class VideoService {
                 response.setStatus(root.get("status").asText());
             }
 
-            // 获取结果URL（如果任务已完成）
-            if (root.has("result") && root.get("result").has("video")) {
-                JsonNode video = root.get("result").get("video");
-                if (video.has("url")) {
-                    response.setVideoUrl(video.get("url").asText());
-                }
+            // 获取结果URL（如果任务已完成，火山引擎API返回 content.video_url）
+            if (root.has("content") && root.get("content").has("video_url")) {
+                response.setVideoUrl(root.get("content").get("video_url").asText());
             }
 
             return response;
@@ -339,24 +427,25 @@ public class VideoService {
 
             VideoGenerationStatusResponse response = new VideoGenerationStatusResponse();
 
+            // 获取任务状态（优先获取，用于判断失败情况）
+            if (root.has("status")) {
+                response.setStatus(root.get("status").asText());
+                log.info("解析到任务状态: {}", response.getStatus());
+            }
+
             // 检查是否有错误
             if (root.has("error")) {
                 JsonNode error = root.get("error");
                 response.setCode(error.get("code").asInt());
                 response.setMessage(error.get("message").asText());
-                return response;
+                // 不立即返回，继续解析其他字段
+            } else {
+                response.setCode(200);
             }
-
-            response.setCode(200);
 
             // 获取任务ID
             if (root.has("id")) {
                 response.setTaskId(root.get("id").asText());
-            }
-
-            // 获取任务状态
-            if (root.has("status")) {
-                response.setStatus(root.get("status").asText());
             }
 
             // 获取模型信息
@@ -364,15 +453,22 @@ public class VideoService {
                 response.setModel(root.get("model").asText());
             }
 
-            // 获取结果URL
-            if (root.has("result") && root.get("result").has("video")) {
-                JsonNode video = root.get("result").get("video");
-                if (video.has("url")) {
-                    response.setVideoUrl(video.get("url").asText());
+            // 获取结果URL（火山引擎API返回 content.video_url）
+            if (root.has("content")) {
+                JsonNode content = root.get("content");
+                if (content.has("video_url")) {
+                    response.setVideoUrl(content.get("video_url").asText());
+                    log.info("解析到视频URL: {}", response.getVideoUrl());
                 }
-                if (video.has("cover_url")) {
-                    response.setCoverUrl(video.get("cover_url").asText());
+                if (content.has("cover_url")) {
+                    response.setCoverUrl(content.get("cover_url").asText());
                 }
+            } else if ("succeeded".equals(response.getStatus())) {
+                // 任务成功但没有content字段，这才是真正的警告
+                log.warn("任务成功但响应中没有content字段，响应结构: {}", root.toString());
+            } else {
+                // 运行中的任务没有content字段是正常的
+                log.debug("任务{}没有content字段，状态: {}", response.getStatus(), root.toString());
             }
 
             // 获取创建时间
@@ -542,5 +638,221 @@ public class VideoService {
          * 完成时间戳
          */
         private Long completedAt;
+    }
+
+    /**
+     * 视频下载结果
+     */
+    @lombok.Data
+    @lombok.experimental.SuperBuilder
+    @lombok.NoArgsConstructor
+    public static class VideoDownloadResult {
+        /**
+         * 本地视频URL
+         */
+        private String videoUrl;
+
+        /**
+         * 本地封面URL
+         */
+        private String thumbnailUrl;
+    }
+
+    /**
+     * 保存生成的视频到资产表（同步执行）
+     * @param userId 用户ID（从外部传入，避免异步线程获取Sa-Token失败）
+     */
+    public void saveToAsset(Long userId, String prompt, String videoUrl, String coverUrl, String ratio, Integer duration) {
+        try {
+            if (userId == null) {
+                log.warn("用户ID为空，跳过保存资产");
+                return;
+            }
+
+            // AI生成标题
+            String title = generateTitle(prompt);
+
+            // 解析分辨率（火山引擎720p标准）
+            Integer width, height;
+            if ("9:16".equals(ratio)) {
+                // 竖屏 720p
+                width = 720;
+                height = 1280;
+            } else if ("1:1".equals(ratio)) {
+                // 方形 720p
+                width = 720;
+                height = 720;
+            } else {
+                // 横屏 16:9 默认 720p
+                width = 1280;
+                height = 720;
+            }
+
+            Asset asset = Asset.builder()
+                    .userId(userId)
+                    .type(AssetType.VIDEO.getCode())
+                    .title(title)
+                    .url(videoUrl)
+                    .thumbnailUrl(coverUrl)
+                    .duration(duration)
+                    .width(width)
+                    .height(height)
+                    .model("doubao-seedance-1-5-pro")
+                    .build();
+
+            assetService.save(asset);
+            log.info("保存视频到资产表，userId: {}, title: {}, resolution: {}x{}", userId, title, width, height);
+        } catch (Exception e) {
+            log.error("保存视频到资产表失败", e);
+        }
+    }
+
+    /**
+     * AI生成标题（参考图片生成的逻辑）
+     */
+    private String generateTitle(String prompt) {
+        try {
+            String summaryPrompt = "请用简洁的语言（10个字以内）为以下视频描述生成一个标题，不要加标点符号：\n" + prompt;
+            Message message = new UserMessage(summaryPrompt);
+            Prompt aiPrompt = new Prompt(message, DashScopeChatOptions.builder().withModel("qwen-turbo").build());
+
+            String response = chatModel.call(aiPrompt).getResult().getOutput().getText();
+            // 清理可能的引号和多余字符
+            response = response.replaceAll("[\"'`]", "").trim();
+            if (response.isEmpty()) {
+                return prompt.length() > 15 ? prompt.substring(0, 15) : prompt;
+            }
+            return response.length() > 30 ? response.substring(0, 30) : response;
+        } catch (Exception e) {
+            log.warn("AI生成标题失败，使用默认标题", e);
+            return prompt.length() > 15 ? prompt.substring(0, 15) : prompt;
+        }
+    }
+
+    /**
+     * 从远程URL下载视频到本地，并提取封面
+     *
+     * @param remoteUrl 远程视频URL
+     * @param userId 用户ID
+     * @return 下载结果（包含视频URL和封面URL）
+     */
+    public VideoDownloadResult downloadVideoToLocal(String remoteUrl, Long userId) {
+        try {
+            log.info("开始下载视频到本地，remoteUrl: {}, userId: {}", remoteUrl, userId);
+
+            // 构建本地存储路径: basePath/videos/userId/yyyyMM/
+            String datePath = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMM"));
+            Path targetPath = Paths.get(basePath, "videos", String.valueOf(userId), datePath);
+            Files.createDirectories(targetPath);
+
+            // 生成唯一文件名
+            String fileName = UUID.randomUUID().toString().replace("-", "") + ".mp4";
+            Path localFilePath = targetPath.resolve(fileName);
+
+            // 下载远程视频
+            SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+            factory.setConnectTimeout(30000);
+            factory.setReadTimeout(120000); // 视频文件可能较大，设置更长超时
+
+            RestTemplate restTemplate = new RestTemplate(factory);
+            ResponseEntity<byte[]> response = restTemplate.exchange(
+                    URI.create(remoteUrl),
+                    HttpMethod.GET,
+                    new HttpEntity<>(new HttpHeaders()),
+                    byte[].class
+            );
+
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                Files.write(localFilePath, response.getBody());
+                log.info("视频下载成功，保存到: {}", localFilePath);
+
+                // 构建访问URL
+                String relativePath = String.format("videos/%s/%s/%s", userId, datePath, fileName);
+                String localVideoUrl = urlPrefix + "/" + relativePath;
+
+                log.info("视频本地访问URL: {}", localVideoUrl);
+
+                // 提取封面
+                String thumbnailUrl = videoProcessingService.extractFirstFrameAsThumbnail(
+                        localFilePath.toString(), userId);
+
+                if (thumbnailUrl != null) {
+                    log.info("封面提取成功: {}", thumbnailUrl);
+                } else {
+                    log.warn("封面提取失败，将使用空封面");
+                }
+
+                return VideoDownloadResult.builder()
+                        .videoUrl(localVideoUrl)
+                        .thumbnailUrl(thumbnailUrl)
+                        .build();
+
+            } else {
+                throw new BusinessException("下载视频失败，HTTP状态码: " + response.getStatusCode());
+            }
+
+        } catch (Exception e) {
+            log.error("下载视频到本地失败", e);
+            // 下载失败时返回原始URL，让前端直接使用远程URL
+            log.warn("下载失败，使用原始远程URL: {}", remoteUrl);
+            return VideoDownloadResult.builder()
+                    .videoUrl(remoteUrl)
+                    .thumbnailUrl(null)
+                    .build();
+        }
+    }
+
+    /**
+     * 保存生成的视频到资产表（使用本地URL）
+     * @param userId 用户ID
+     * @param prompt 提示词
+     * @param remoteUrl 远程视频URL
+     * @param coverUrl 封面URL
+     * @param localUrl 本地视频URL（下载后）
+     * @param ratio 分辨率比例
+     * @param duration 时长
+     */
+    public void saveToAssetWithLocalUrl(Long userId, String prompt, String remoteUrl,
+                                        String coverUrl, String localUrl, String ratio, Integer duration) {
+        try {
+            if (userId == null) {
+                log.warn("用户ID为空，跳过保存资产");
+                return;
+            }
+
+            // AI生成标题
+            String title = generateTitle(prompt);
+
+            // 解析分辨率（火山引擎720p标准）
+            Integer width, height;
+            if ("9:16".equals(ratio)) {
+                width = 720;
+                height = 1280;
+            } else if ("1:1".equals(ratio)) {
+                width = 720;
+                height = 720;
+            } else {
+                width = 1280;
+                height = 720;
+            }
+
+            Asset asset = Asset.builder()
+                    .userId(userId)
+                    .type(AssetType.VIDEO.getCode())
+                    .title(title)
+                    .url(localUrl) // 使用本地URL
+                    .thumbnailUrl(coverUrl)
+                    .duration(duration)
+                    .width(width)
+                    .height(height)
+                    .model("doubao-seedance-1-5-pro")
+                    .build();
+
+            assetService.save(asset);
+            log.info("保存视频到资产表，userId: {}, title: {}, localUrl: {}, resolution: {}x{}",
+                    userId, title, localUrl, width, height);
+        } catch (Exception e) {
+            log.error("保存视频到资产表失败", e);
+        }
     }
 }

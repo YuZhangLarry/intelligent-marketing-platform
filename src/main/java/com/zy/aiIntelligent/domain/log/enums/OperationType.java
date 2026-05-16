@@ -1,5 +1,6 @@
 package com.zy.aiIntelligent.domain.log.enums;
 
+import com.baomidou.mybatisplus.annotation.EnumValue;
 import lombok.Getter;
 
 /**
@@ -32,12 +33,26 @@ public enum OperationType {
      */
     OTHER("OTHER", "其他");
 
+    @EnumValue
     private final String code;
+
     private final String description;
 
     OperationType(String code, String description) {
         this.code = code;
         this.description = description;
+    }
+
+    /**
+     * 根据code获取枚举
+     */
+    public static OperationType fromCode(String code) {
+        for (OperationType type : values()) {
+            if (type.code.equals(code)) {
+                return type;
+            }
+        }
+        return OTHER;
     }
 
     /**

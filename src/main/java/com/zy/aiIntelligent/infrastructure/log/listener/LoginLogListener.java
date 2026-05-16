@@ -1,8 +1,9 @@
 package com.zy.aiIntelligent.infrastructure.log.listener;
 
-import com.zy.aiIntelligent.domain.log.entities.LoginLog;
-import com.zy.aiIntelligent.domain.log.enums.LoginType;
-import com.zy.aiIntelligent.domain.log.service.LoginLogService;
+import com.zy.aiIntelligent.domain.log.entities.Log;
+import com.zy.aiIntelligent.domain.log.enums.LogType;
+import com.zy.aiIntelligent.domain.log.enums.OperationType;
+import com.zy.aiIntelligent.domain.log.service.LogService;
 import com.zy.aiIntelligent.infrastructure.log.event.LoginEvent;
 import com.zy.aiIntelligent.infrastructure.log.event.LogoutEvent;
 import com.zy.aiIntelligent.infrastructure.log.event.TokenRefreshEvent;
@@ -21,7 +22,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class LoginLogListener {
 
-    private final LoginLogService loginLogService;
+    private final LogService logService;
 
     /**
      * 监听登录事件
@@ -30,20 +31,24 @@ public class LoginLogListener {
     @EventListener
     public void onLogin(LoginEvent event) {
         try {
-            LoginLog loginLog = new LoginLog();
-            loginLog.setUserId(event.getUserId());
-            loginLog.setUsername(event.getUsername());
-            loginLog.setLoginType(LoginType.LOGIN.getCode());
-            loginLog.setIpAddress(event.getIpAddress());
-            loginLog.setStatus(event.isSuccess() ? 1 : 0);
-            loginLog.setErrorMsg(event.getErrorMsg());
+            Log log = new Log();
+            log.setUserId(event.getUserId());
+            log.setUsername(event.getUsername());
+            log.setLogType(LogType.LOGIN);
+            log.setOperationType(OperationType.LOGIN);
+            log.setLoginType(event.getLoginType());
+            log.setModule("AUTH");
+            log.setDescription("用户登录");
+            log.setIpAddress(event.getIpAddress());
+            log.setStatus(event.isSuccess() ? 1 : 0);
+            log.setErrorMsg(event.getErrorMsg());
 
             // 解析User-Agent
             UserAgentParser.ParsedUserAgent ua = UserAgentParser.parse(event.getUserAgent());
-            loginLog.setBrowser(ua.getBrowser());
-            loginLog.setOs(ua.getOs());
+            log.setBrowser(ua.getBrowser());
+            log.setOs(ua.getOs());
 
-            loginLogService.saveAsync(loginLog);
+            logService.saveAsync(log);
         } catch (Exception e) {
             log.error("保存登录日志失败", e);
         }
@@ -56,18 +61,21 @@ public class LoginLogListener {
     @EventListener
     public void onLogout(LogoutEvent event) {
         try {
-            LoginLog loginLog = new LoginLog();
-            loginLog.setUserId(event.getUserId());
-            loginLog.setUsername(event.getUsername());
-            loginLog.setLoginType(LoginType.LOGOUT.getCode());
-            loginLog.setIpAddress(event.getIpAddress());
+            Log log = new Log();
+            log.setUserId(event.getUserId());
+            log.setUsername(event.getUsername());
+            log.setLogType(LogType.LOGIN);
+            log.setOperationType(OperationType.LOGOUT);
+            log.setModule("AUTH");
+            log.setDescription("用户登出");
+            log.setIpAddress(event.getIpAddress());
 
             // 解析User-Agent
             UserAgentParser.ParsedUserAgent ua = UserAgentParser.parse(event.getUserAgent());
-            loginLog.setBrowser(ua.getBrowser());
-            loginLog.setOs(ua.getOs());
+            log.setBrowser(ua.getBrowser());
+            log.setOs(ua.getOs());
 
-            loginLogService.saveAsync(loginLog);
+            logService.saveAsync(log);
         } catch (Exception e) {
             log.error("保存登出日志失败", e);
         }
@@ -80,18 +88,21 @@ public class LoginLogListener {
     @EventListener
     public void onTokenRefresh(TokenRefreshEvent event) {
         try {
-            LoginLog loginLog = new LoginLog();
-            loginLog.setUserId(event.getUserId());
-            loginLog.setUsername(event.getUsername());
-            loginLog.setLoginType(LoginType.REFRESH_TOKEN.getCode());
-            loginLog.setIpAddress(event.getIpAddress());
+            Log log = new Log();
+            log.setUserId(event.getUserId());
+            log.setUsername(event.getUsername());
+            log.setLogType(LogType.LOGIN);
+            log.setOperationType(OperationType.OTHER);
+            log.setModule("AUTH");
+            log.setDescription("刷新Token");
+            log.setIpAddress(event.getIpAddress());
 
             // 解析User-Agent
             UserAgentParser.ParsedUserAgent ua = UserAgentParser.parse(event.getUserAgent());
-            loginLog.setBrowser(ua.getBrowser());
-            loginLog.setOs(ua.getOs());
+            log.setBrowser(ua.getBrowser());
+            log.setOs(ua.getOs());
 
-            loginLogService.saveAsync(loginLog);
+            logService.saveAsync(log);
         } catch (Exception e) {
             log.error("保存Token刷新日志失败", e);
         }

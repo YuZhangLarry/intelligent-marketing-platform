@@ -1,6 +1,6 @@
 <template>
   <div class="agent-chat-message" :class="message.role">
-    <!-- 思考过程展示 (仅 assistant) -->
+    <!-- 思考过程展示 (仅 assistant，默认折叠，用户点击展开) -->
     <div v-if="message.role === 'assistant' && showThinking" class="thinking-section">
       <AgentThinking
         :is-thinking="isThinking"
@@ -12,7 +12,7 @@
 
     <!-- 消息主体 -->
     <div class="message-body">
-      <div class="message-avatar">
+      <div v-if="!(message.role === 'assistant' && isThinking && !message.content)" class="message-avatar">
         <svg v-if="message.role === 'assistant'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
           <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
@@ -30,7 +30,17 @@
             <span class="placeholder-dot"></span>
           </div>
           <div v-else class="message-text" v-html="renderedContent"></div>
+
+          <!-- 流式指示器：底部渐变流光条 -->
+          <div v-if="isStreaming" class="stream-bar"></div>
         </div>
+
+        <!-- 阶段进度 Tags（在气泡下方、操作按钮上方） -->
+        <AgentStageTags
+          v-if="message.role === 'assistant' && thinkingSteps.length > 0"
+          :stages="thinkingSteps"
+        />
+
         <div class="message-actions" v-if="message.role === 'assistant' && !isThinking">
           <button class="action-btn" @click="copyContent" title="复制">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -58,11 +68,61 @@
         <span>工具调用</span>
       </div>
       <div class="tool-calls-list">
-        <div v-for="(tool, index) in toolCalls" :key="index" class="tool-call-item">
-          <div class="tool-name">{{ tool.name }}</div>
-          <div class="tool-status" :class="tool.status">{{ toolStatusText(tool.status) }}</div>
-          <div v-if="tool.input" class="tool-input">{{ formatToolInput(tool.input) }}</div>
-          <div v-if="tool.output" class="tool-output">{{ formatToolOutput(tool.output) }}</div>
+        <div v-for="(tool, index) in toolCalls" :key="index" class="tool-call-item" :class="{ 'tool-table': tool.outputType === 'table', 'tool-file': tool.outputType === 'file' }">
+          <div class="tool-name-row">
+            <span class="tool-name">{{ toolDisplayName(tool) }}</span>
+            <span class="tool-status" :class="tool.status">{{ toolStatusText(tool.status) }}</span>
+          </div>
+
+          <!-- 表格渲染 -->
+          <div v-if="tool.outputType === 'table' && tool.outputData" class="table-wrapper">
+            <div v-if="tool.outputData.title" class="table-title">{{ tool.outputData.title }}</div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th v-for="(header, hi) in tool.outputData.headers" :key="hi">{{ header }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(row, ri) in tool.outputData.rows" :key="ri">
+                  <td v-for="(cell, ci) in row" :key="ci">{{ cell }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <div v-if="tool.outputData.rowCount !== undefined" class="table-info">
+              {{ tool.outputData.rowCount }} 行 × {{ tool.outputData.columnCount }} 列
+            </div>
+          </div>
+
+          <!-- 文件下载按钮 -->
+          <div v-if="tool.outputType === 'file' && tool.outputData && tool.status === 'completed'" class="file-download-area">
+            <div class="file-info">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+              </svg>
+              <span class="file-name">{{ tool.outputData.fileName }}</span>
+              <span class="file-size" v-if="tool.outputData.sizeFormatted">{{ tool.outputData.sizeFormatted }}</span>
+            </div>
+            <button class="download-btn" @click="downloadFile(tool.outputData)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              下载文件
+            </button>
+          </div>
+
+          <!-- 错误信息 -->
+          <div v-if="tool.outputType === 'file' && tool.outputData?.error" class="tool-error">
+            {{ tool.outputData.error }}
+          </div>
+
+          <!-- 普通文本输出 -->
+          <div v-if="tool.output && tool.outputType !== 'table' && tool.outputType !== 'file'" class="tool-output">{{ formatToolOutput(tool.output) }}</div>
         </div>
       </div>
     </div>
@@ -72,6 +132,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import AgentThinking, { type ThinkingStep } from './AgentThinking.vue'
+import AgentStageTags from './AgentStageTags.vue'
 
 export interface AgentMessage {
   id: string
@@ -83,13 +144,17 @@ export interface AgentMessage {
   thinkingExpanded?: boolean
   toolCalls?: ToolCall[]
   resultData?: any
+  metadata?: any
 }
 
 export interface ToolCall {
   name: string
+  displayName?: string
   status: 'running' | 'completed' | 'error'
   input?: Record<string, any>
   output?: string
+  outputType?: 'table' | 'file' | 'text'
+  outputData?: Record<string, any>
 }
 
 const props = defineProps<{
@@ -113,7 +178,8 @@ const toolCalls = computed(() => props.message.toolCalls)
 watch(() => props.message.thinkingSteps, (steps) => {
   if (steps && steps.length > 0) {
     thinkingSteps.value = steps
-    showThinking.value = true
+    // 默认不展开思考区域，StageTags作为主要进度指示
+    // showThinking保持false，除非用户手动展开
   }
 }, { immediate: true, deep: true })
 
@@ -152,15 +218,15 @@ const renderedContent = computed(() => {
   // 处理代码块
   content = content.replace(/```(\w+)?\n([\s\S]*?)```/g, '<pre class="code-block"><code>$2</code></pre>')
 
-  // 处理列表 - 支持带emoji的列表
-  content = content.replace(/^[\s]*[-*•]\s+(.*)$/gm, '<li class="md-list-item">$1</li>')
-  content = content.replace(/(<li class="md-list-item">.*<\/li>)\n(?!\s*[-*•])/g, '$1</ul>\n')
+  // 处理列表
+  content = content.replace(/^[\s]*[-*]\s+(.*)$/gm, '<li class="md-list-item">$1</li>')
+  content = content.replace(/(<li class="md-list-item">.*<\/li>)\n(?!\s*[-*])/g, '$1</ul>\n')
   content = content.replace(/(?<!<\/ul>\n)(<li class="md-list-item">)/g, '<ul class="md-list">$1')
 
   // 处理引用 > text
   content = content.replace(/^>\s+(.*)$/gm, '<blockquote class="md-blockquote">$1</blockquote>')
 
-  // 处理换行（但不在HTML标签内）
+  // 处理换行
   content = content.replace(/\n(?!<)/g, '<br>')
 
   return content
@@ -200,6 +266,46 @@ const formatToolOutput = (output: string) => {
   }
   return output
 }
+
+const toolDisplayName = (tool: ToolCall) => {
+  const nameMap: Record<string, string> = {
+    generate_table: '生成表格',
+    download_file: '生成下载文件'
+  }
+  return tool.displayName || nameMap[tool.name] || tool.name
+}
+
+const downloadFile = (outputData: Record<string, any>) => {
+  if (!outputData.base64Content || !outputData.fileName) return
+
+  try {
+    const binaryStr = atob(outputData.base64Content)
+    const bytes = new Uint8Array(binaryStr.length)
+    for (let i = 0; i < binaryStr.length; i++) {
+      bytes[i] = binaryStr.charCodeAt(i)
+    }
+    const blob = new Blob([bytes], { type: outputData.mimeType || 'application/octet-stream' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = outputData.fileName
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    // fallback: download text content directly
+    const blob = new Blob([outputData.textContent || ''], { type: 'text/plain;charset=UTF-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = outputData.fileName
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+}
 </script>
 
 <script lang="ts">
@@ -212,9 +318,9 @@ export default {
 .agent-chat-message {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-width: 90%;
-  animation: messageIn 0.3s ease;
+  gap: 10px;
+  width: 100%;
+  animation: messageIn 0.4s ease;
 }
 
 .agent-chat-message.user {
@@ -224,11 +330,11 @@ export default {
 @keyframes messageIn {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(10px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -240,25 +346,49 @@ export default {
 /* 消息主体 */
 .message-body {
   display: flex;
-  gap: 12px;
+  gap: 14px;
+  max-width: 100%;
+}
+
+.agent-chat-message.assistant .message-body {
+  max-width: 750px;
+}
+
+.agent-chat-message.user .message-body {
+  margin-left: auto;
 }
 
 .agent-chat-message.user .message-body {
   flex-direction: row-reverse;
 }
 
+/* 头像 + 发光环 */
 .message-avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.agent-chat-message.assistant .message-avatar svg {
+  width: 20px;
+  height: 20px;
+}
+
+.agent-chat-message.user .message-avatar svg {
+  width: 20px;
+  height: 20px;
 }
 
 .agent-chat-message.assistant .message-avatar {
   background: linear-gradient(135deg, #3B82F6 0%, #8B5CF6 100%);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.2),
+    0 0 0 2px rgba(59, 130, 246, 0.2);
 }
 
 .agent-chat-message.assistant .message-avatar svg {
@@ -267,6 +397,9 @@ export default {
 
 .agent-chat-message.user .message-avatar {
   background: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.2),
+    0 0 0 2px rgba(255, 255, 255, 0.08);
 }
 
 .agent-chat-message.user .message-avatar svg {
@@ -276,46 +409,65 @@ export default {
 .message-content {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
 }
 
+.agent-chat-message.assistant .message-content {
+  max-width: 680px;
+}
+
+.agent-chat-message.user .message-content {
+  max-width: 500px;
+}
+
+/* 消息气泡 — 升级样式 */
 .message-bubble {
   padding: 14px 18px;
   border-radius: 16px;
   font-size: 15px;
-  line-height: 1.6;
+  line-height: 1.7;
   word-break: break-word;
-}
-
-.agent-chat-message.assistant .message-bubble {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #e5e5e5;
-}
-
-.agent-chat-message.user .message-bubble {
-  background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
-  color: #fff;
-}
-
-.message-bubble.streaming {
   position: relative;
+  overflow: hidden;
 }
 
-.message-bubble.streaming::after {
-  content: '';
+/* 助手气泡：glass效果 */
+.agent-chat-message.assistant .message-bubble {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #e5e5e5;
+  backdrop-filter: blur(10px);
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.15),
+    0 8px 32px rgba(0, 0, 0, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* 用户气泡：三色渐变 + 内高光 */
+.agent-chat-message.user .message-bubble {
+  background: linear-gradient(135deg, #3B82F6 0%, #6366F1 50%, #8B5CF6 100%);
+  color: #fff;
+  box-shadow:
+    0 4px 16px rgba(59, 130, 246, 0.3),
+    0 8px 32px rgba(99, 102, 241, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+/* 流式指示器：底部渐变流光条 */
+.stream-bar {
   position: absolute;
-  right: 14px;
-  bottom: 14px;
-  width: 6px;
-  height: 6px;
-  background: #3B82F6;
-  border-radius: 50%;
-  animation: cursorBlink 1s infinite;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #3B82F6, #8B5CF6, #3B82F6, transparent);
+  background-size: 200% 100%;
+  animation: streamBar 1.5s linear infinite;
 }
 
-@keyframes cursorBlink {
-  0%, 50% { opacity: 1; }
-  51%, 100% { opacity: 0; }
+@keyframes streamBar {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 .thinking-placeholder {
@@ -440,8 +592,8 @@ export default {
 /* 消息操作按钮 */
 .message-actions {
   display: flex;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 10px;
+  margin-top: 10px;
   padding-left: 4px;
 }
 
@@ -449,26 +601,29 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  color: #666;
+  width: 32px;
+  height: 32px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  color: #777;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all 0.25s;
 }
 
 .action-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #999;
+  background: rgba(59, 130, 246, 0.15);
+  border-color: rgba(59, 130, 246, 0.3);
+  color: #3B82F6;
+  transform: translateY(-1px);
 }
 
 .message-time {
-  font-size: 11px;
+  font-size: 12px;
   color: #666;
-  margin-top: 6px;
-  padding: 0 4px;
+  margin-top: 8px;
+  padding: 0 6px;
+  font-weight: 500;
 }
 
 .agent-chat-message.user .message-time {
@@ -553,5 +708,139 @@ export default {
 
 .tool-output {
   color: #22c55e;
+}
+
+/* 表格渲染 */
+.tool-table {
+  padding: 0;
+  overflow: hidden;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+  padding: 12px;
+}
+
+.table-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #e5e5e5;
+  margin-bottom: 10px;
+  text-align: center;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.data-table th {
+  background: rgba(59, 130, 246, 0.15);
+  color: #93c5fd;
+  padding: 8px 12px;
+  text-align: left;
+  font-weight: 600;
+  border-bottom: 2px solid rgba(59, 130, 246, 0.3);
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: 7px 12px;
+  color: #ccc;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.data-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.data-table tbody tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.table-info {
+  font-size: 11px;
+  color: #666;
+  margin-top: 8px;
+  text-align: right;
+}
+
+/* 文件下载 */
+.tool-file {
+  padding: 0;
+  overflow: hidden;
+}
+
+.file-download-area {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  gap: 12px;
+}
+
+.file-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ccc;
+  min-width: 0;
+  flex: 1;
+}
+
+.file-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #e5e5e5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-size {
+  font-size: 11px;
+  color: #666;
+  flex-shrink: 0;
+}
+
+.download-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: linear-gradient(135deg, #3B82F6, #6366F1);
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.download-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+}
+
+.download-btn:active {
+  transform: translateY(0);
+}
+
+.tool-error {
+  padding: 10px 14px;
+  color: #ef4444;
+  font-size: 12px;
+}
+
+.tool-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  gap: 8px;
 }
 </style>

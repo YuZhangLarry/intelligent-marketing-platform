@@ -12,14 +12,16 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import lombok.Data;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.util.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * 图片生成控制器
@@ -32,11 +34,20 @@ import java.util.*;
 @Tag(name = "图片生成", description = "AI图片生成相关接口 - 支持文生图、图生图")
 @RestController
 @RequestMapping("/api/image")
-@RequiredArgsConstructor
 public class ImageController {
 
     private final ImageService imageService;
-    private final PromptEnhancementService promptEnhancementService;  // 新增
+    private final PromptEnhancementService promptEnhancementService;
+    private final ObjectMapper sseObjectMapper;
+
+    public ImageController(
+            ImageService imageService,
+            PromptEnhancementService promptEnhancementService,
+            @Qualifier("sseObjectMapper") ObjectMapper sseObjectMapper) {
+        this.imageService = imageService;
+        this.promptEnhancementService = promptEnhancementService;
+        this.sseObjectMapper = sseObjectMapper;
+    }
 
     @Operation(summary = "生成图片", description = "支持文生图和图生图")
     @PostMapping("/generate")
@@ -58,8 +69,8 @@ public class ImageController {
         genRequest.setMarketingStyle(request.getMarketingStyle());
         genRequest.setModel(request.getModel());
 
-        // 生成图片
-        ImageGenerationResponse response = imageService.generateImage(genRequest);
+        // 生成图片（传入 userId）
+        ImageGenerationResponse response = imageService.generateImage(genRequest, StpUtil.getLoginIdAsLong());
 
         // 直接返回图片数据数组，符合前端期望
         return Result.success(response.getData());
@@ -83,6 +94,9 @@ public class ImageController {
         }
 
         SseEmitter emitter = new SseEmitter(60000L);
+
+        // 在主线程提前获取userId，避免异步线程获取失败
+        Long userId = StpUtil.getLoginIdAsLong();
 
         // 异步处理
         new Thread(() -> {
@@ -131,8 +145,8 @@ public class ImageController {
                 // 发送生成中状态
                 sendEvent(emitter, "generating", "AI正在创作中，预计需要10-20秒...", null);
 
-                // 调用图片生成服务
-                ImageGenerationResponse response = imageService.generateImage(genRequest);
+                // 调用图片生成服务（传入在主线程获取的userId）
+                ImageGenerationResponse response = imageService.generateImage(genRequest, userId);
 
                 if (response.getCode() == 200 && response.getData() != null && !response.getData().isEmpty()) {
                     ImageGenerationResponse.ImageData imageData = response.getData().get(0);
@@ -209,7 +223,7 @@ public class ImageController {
     }
 
     /**
-     * 发送SSE事件
+     * 发送SSE事件（使用紧凑型ObjectMapper）
      */
     private void sendEvent(SseEmitter emitter, String status, String message, Map<String, Object> data) throws IOException {
         Map<String, Object> eventData = new HashMap<>();
@@ -219,7 +233,9 @@ public class ImageController {
         if (data != null) {
             eventData.put("data", data);
         }
-        emitter.send(SseEmitter.event().data(eventData).name("message"));
+        // 手动序列化为单行JSON，避免美化输出导致多行问题
+        String json = sseObjectMapper.writeValueAsString(eventData);
+        emitter.send(SseEmitter.event().data(json).name("message"));
     }
 
     /**

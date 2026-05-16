@@ -31,6 +31,7 @@ export { default as CheckIn } from './ui/CheckIn.vue'
 export { default as CheckInCalendar } from './ui/CheckInCalendar.vue'
 export { default as ConfirmPaymentDialog } from './ui/ConfirmPaymentDialog.vue'
 export { default as NotificationCenter } from './ui/NotificationCenter.vue'
+export { default as VideoPlayer } from './ui/VideoPlayer.vue'
 
 // Icon Components
 export { default as SvgIcon } from './icons/SvgIcon.vue'

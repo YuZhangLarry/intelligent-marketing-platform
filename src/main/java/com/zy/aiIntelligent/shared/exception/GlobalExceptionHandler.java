@@ -3,6 +3,7 @@ package com.zy.aiIntelligent.shared.exception;
 import cn.dev33.satoken.exception.*;
 import com.zy.aiIntelligent.shared.result.Result;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.FieldError;
@@ -10,6 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 
 import java.util.stream.Collectors;
@@ -124,6 +127,29 @@ public class GlobalExceptionHandler {
     public Result<Void> handleIllegalArgumentException(IllegalArgumentException e) {
         log.warn("非法参数：{}", e.getMessage());
         return Result.error(400, e.getMessage());
+    }
+
+    // ==================== SSE/异步异常 ====================
+
+    /**
+     * 处理SSE异步请求超时异常
+     * SSE连接超时后不能返回JSON Result（Content-Type不兼容），直接返回null让Spring处理
+     */
+    @ExceptionHandler(AsyncRequestTimeoutException.class)
+    public void handleAsyncRequestTimeoutException(AsyncRequestTimeoutException e,
+                                                   HttpServletResponse response) {
+        log.warn("SSE异步请求超时");
+        // 不做任何响应，连接已超时关闭
+    }
+
+    /**
+     * 处理SSE客户端断开连接异常
+     * 客户端断开后ResponseBodyEmitter不可用，不能返回JSON Result
+     */
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void handleAsyncRequestNotUsableException(AsyncRequestNotUsableException e) {
+        log.debug("SSE客户端已断开连接: {}", e.getMessage());
+        // 不返回任何响应，连接已不可用
     }
 
     // ==================== 系统异常 ====================

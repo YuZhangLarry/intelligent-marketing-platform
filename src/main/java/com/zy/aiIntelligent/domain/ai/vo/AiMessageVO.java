@@ -27,6 +27,11 @@ public class AiMessageVO {
     private Long userId;
 
     /**
+     * 用户名（管理端展示用）
+     */
+    private String username;
+
+    /**
      * 机器人ID
      */
     private String botId;

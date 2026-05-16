@@ -68,20 +68,36 @@
       <!-- 提示词输入 -->
       <div class="control-group">
         <label class="control-label">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/>
-            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-5 9.5-9.5z"/>
-          </svg>
-          画面描述
+          <div class="label-left">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/>
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-5 9.5-9.5z"/>
+            </svg>
+            画面描述
+          </div>
+          <div class="label-actions">
+            <span class="char-count">{{ prompt.length }}/2000</span>
+            <button
+              class="enhance-btn"
+              :disabled="!prompt.trim() || enhancing"
+              @click="enhancePrompt"
+            >
+              <svg v-if="!enhancing" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+              </svg>
+              <div v-else class="enhance-spinner"></div>
+              {{ enhancing ? '增强中...' : '✨ 增强' }}
+            </button>
+          </div>
         </label>
         <textarea
           v-model="prompt"
           class="prompt-textarea"
           :placeholder="mode === 'image' ? '描述你想要修改的内容' : '描述你想要生成的画面'"
-          rows="6"
+          :disabled="isGenerating || enhancing"
+          rows="8"
           maxlength="2000"
         ></textarea>
-        <div class="char-count">{{ prompt.length }}/2000</div>
       </div>
 
       <!-- 营销风格选择 -->
@@ -180,7 +196,7 @@
       <button
         class="generate-btn"
         :class="{ loading: isGenerating }"
-        :disabled="!canGenerate || isGenerating"
+        :disabled="!canGenerate || isGenerating || enhancing"
         @click="handleGenerate"
       >
         <div class="btn-icon">
@@ -261,13 +277,6 @@
               </svg>
               下载
             </button>
-            <button class="action-btn" @click="saveToAssets">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l2 3H5a2 2 0 0 1-2 2z"/>
-                <polyline points="17 21 17 13 7 13 7 21 17 21 7z"/>
-              </svg>
-              保存
-            </button>
             <button class="action-btn" @click="copyPrompt">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
@@ -293,7 +302,9 @@
 import { ref, computed, onMounted } from 'vue'
 import { imageApi } from '@/shared/api'
 import { useUserStore } from '@/user/stores/user'
+import { useToast } from '@/shared/composables/useToast'
 
+const toast = useToast()
 const userStore = useUserStore()
 
 const mode = ref<'text' | 'image'>('text')
@@ -306,6 +317,7 @@ const seed = ref<number | undefined>()
 const strength = ref(0.7)
 const showAdvanced = ref(false)
 const isGenerating = ref(false)
+const enhancing = ref(false)
 const loadingText = ref('正在初始化...')
 const selectedImageIndex = ref(0)
 const referenceImage = ref('')
@@ -359,7 +371,7 @@ const loadingMessages = [
 
 onMounted(async () => {
   try {
-    const token = userStore.token || ''
+    const token = userStore.token || JSON.parse(localStorage.getItem('ai-market-user') || '{}').token || ''
     const response = await fetch('/api/image/marketing-styles', {
       headers: {
         'Authorization': `Bearer ${token}`
@@ -456,8 +468,8 @@ async function handleGenerate() {
       requestBody.seed = seed.value
     }
 
-    // 获取token
-    const token = userStore.token || ''
+    // 获取token（优先从store，兜底从localStorage）
+    const token = userStore.token || JSON.parse(localStorage.getItem('ai-market-user') || '{}').token || ''
 
     const response = await fetch('/api/image/generate', {
       method: 'POST',
@@ -485,10 +497,10 @@ async function handleGenerate() {
       })
       selectedImageIndex.value = 0
     } else {
-      alert('生成失败：' + (data.message || '未知错误'))
+      toast.error('生成失败：' + (data.message || '未知错误'))
     }
   } catch (error: any) {
-    alert('生成失败：' + (error.message || '未知错误'))
+    toast.error('生成失败：' + (error.message || '未知错误'))
   } finally {
     clearInterval(messageInterval)
     isGenerating.value = false
@@ -503,14 +515,10 @@ function downloadImage() {
   link.click()
 }
 
-function saveToAssets() {
-  alert('已保存到素材库')
-}
-
 function copyPrompt() {
   if (selectedImage.value) {
     navigator.clipboard.writeText(selectedImage.value.prompt)
-    alert('提示词已复制')
+    toast.success('提示词已复制')
   }
 }
 
@@ -523,6 +531,28 @@ function handleRegenerate() {
 function clearHistory() {
   generatedImages.value = []
   selectedImageIndex.value = 0
+}
+
+// 增强提示词
+async function enhancePrompt() {
+  if (!prompt.value.trim() || enhancing.value) return
+
+  const originalPrompt = prompt.value
+  enhancing.value = true
+
+  try {
+    const { data } = await imageApi.enhancePrompt(originalPrompt)
+    if (data?.enhancedPrompt) {
+      prompt.value = data.enhancedPrompt
+    } else {
+      throw new Error('增强失败：未返回有效的增强结果')
+    }
+  } catch (error: any) {
+    console.error('增强提示词失败:', error)
+    toast.error('增强失败：' + (error?.response?.data?.message || error?.message || '请稍后重试'))
+  } finally {
+    enhancing.value = false
+  }
 }
 </script>
 
@@ -540,11 +570,11 @@ export default {
 
 /* 左侧边栏 */
 .sidebar {
-  width: 340px;
+  width: 420px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px;
+  gap: 24px;
+  padding: 24px;
   border-right: 1px solid rgba(255, 255, 255, 0.06);
   overflow-y: auto;
 }
@@ -552,16 +582,63 @@ export default {
 .control-group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
 
 .control-label {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   font-size: 13px;
   color: #999;
   font-weight: 500;
+}
+
+.label-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.label-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.enhance-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.enhance-btn:hover:not(:disabled) {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+.enhance-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.enhance-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
 }
 
 /* 模式选择 */
@@ -576,12 +653,12 @@ export default {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px;
+  padding: 12px 16px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 10px;
   color: #999;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -656,12 +733,12 @@ export default {
 /* 风格选择 */
 .style-select {
   width: 100%;
-  padding: 10px 12px;
+  padding: 12px 16px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 10px;
   color: #fff;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
 }
 
@@ -678,15 +755,16 @@ export default {
 /* 提示词输入 */
 .prompt-textarea {
   width: 100%;
-  padding: 12px;
+  padding: 16px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
   color: #fff;
-  font-size: 14px;
+  font-size: 15px;
+  line-height: 1.6;
   resize: vertical;
   font-family: inherit;
-  line-height: 1.5;
+  min-height: 160px;
   transition: border-color 0.2s;
 }
 
@@ -709,15 +787,15 @@ export default {
 .style-options {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  gap: 10px;
 }
 
 .style-option {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 10px;
+  gap: 6px;
+  padding: 12px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 10px;
@@ -751,15 +829,15 @@ export default {
 .size-options {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  gap: 8px;
 }
 
 .size-option {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 8px;
+  gap: 6px;
+  padding: 10px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 8px;
@@ -806,12 +884,12 @@ export default {
   justify-content: space-between;
   align-items: center;
   width: 100%;
-  padding: 10px 12px;
+  padding: 12px 16px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 8px;
   color: #999;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
 }
 
@@ -850,12 +928,12 @@ export default {
 
 .small-input {
   width: 100%;
-  padding: 8px 10px;
+  padding: 10px 12px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 8px;
   color: #fff;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .small-input:focus {

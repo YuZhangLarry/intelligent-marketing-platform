@@ -14,6 +14,12 @@
         >
         <button v-if="searchKeyword" class="clear-btn" @click="clearSearch">×</button>
       </div>
+      <div class="page-filters">
+        <select v-model="filterRoleId" class="role-filter" @change="handleSearch">
+          <option :value="0">全部角色</option>
+          <option v-for="role in allRoles" :key="role.id" :value="role.id">{{ role.roleName }}</option>
+        </select>
+      </div>
       <button class="add-btn" @click="showCreateDialog = true">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <line x1="12" y1="5" x2="12" y2="19"/>
@@ -299,7 +305,11 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { adminUserApi, adminRoleApi, type AdminUserData, type RoleData } from '@/shared/api'
+import { useToast } from '@/shared/composables/useToast'
+import { useConfirm } from '@/shared/composables/useConfirm'
 
+const toast = useToast()
+const { confirm } = useConfirm()
 // 数据状态
 const users = ref<AdminUserData[]>([])
 const allRoles = ref<RoleData[]>([])
@@ -313,8 +323,9 @@ const pageSize = ref(10)
 const totalPages = ref(0)
 const totalItems = ref(0)
 
-// 搜索状态
+// 搜索与筛选
 const searchKeyword = ref('')
+const filterRoleId = ref(0)
 
 // 弹窗状态
 const showCreateDialog = ref(false)
@@ -348,7 +359,8 @@ const loadUsers = async () => {
     const res = await adminUserApi.getPage({
       page: currentPage.value,
       size: pageSize.value,
-      username: searchKeyword.value || undefined
+      username: searchKeyword.value || undefined,
+      roleId: filterRoleId.value || undefined
     })
     if (res.code === 200) {
       users.value = res.data.records
@@ -383,6 +395,7 @@ const handleSearch = () => {
 // 清除搜索
 const clearSearch = () => {
   searchKeyword.value = ''
+  filterRoleId.value = 0
   currentPage.value = 0
   loadUsers()
 }
@@ -520,7 +533,7 @@ const confirmResetPassword = async () => {
 // 复制密码
 const copyPassword = () => {
   navigator.clipboard.writeText(newPassword.value)
-  alert('密码已复制到剪贴板')
+  toast.success('密码已复制到剪贴板')
   showPasswordDialog.value = false
 }
 
@@ -528,7 +541,7 @@ const copyPassword = () => {
 const toggleUserStatus = async (user: AdminUserData) => {
   const newStatus = user.status === 1 ? 0 : 1
   const action = newStatus === 1 ? '启用' : '禁用'
-  if (!confirm(`确定要${action}用户 ${user.username} 吗？`)) return
+  if (!await confirm({ message: `确定要${action}用户 ${user.username} 吗？`, type: 'warning' })) return
 
   try {
     await adminUserApi.updateStatus(user.id, newStatus)
@@ -632,6 +645,32 @@ onMounted(() => {
 }
 
 .clear-btn:hover {
+  color: #fff;
+}
+
+.page-filters {
+  display: flex;
+  align-items: center;
+}
+
+.role-filter {
+  padding: 10px 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 14px;
+  cursor: pointer;
+  min-width: 140px;
+}
+
+.role-filter:focus {
+  outline: none;
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.role-filter option {
+  background: #1a1a2e;
   color: #fff;
 }
 

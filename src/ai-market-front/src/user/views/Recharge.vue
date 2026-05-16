@@ -180,9 +180,11 @@ import { useRouter } from 'vue-router'
 import { AppSidebar } from '@/components'
 import { authApi } from '@/shared/api'
 import { GradientButton } from '@/shared/components'
+import { useToast } from '@/shared/composables/useToast'
 import { useUserStore } from '@/stores'
 import ConfirmPaymentDialog from '@/user/components/ui/ConfirmPaymentDialog.vue'
 
+const toast = useToast()
 const router = useRouter()
 const userStore = useUserStore()
 const activeNav = ref('recharge')
@@ -207,21 +209,21 @@ const getBadgeByLevel = (level: number) => {
 }
 
 // 图标组件
-const SparkleIcon = () => h('svg', { width: 28, height: 28, viewBox: '0 0 24 24', fill: 'none', stroke: '#fff', 'stroke-width': 2 }, [
+const SparkleIcon = () => h('svg', { width: 28, height: 28, viewBox: '0 0 24 24', fill: 'none', stroke: '#fff', strokeWidth: 2 }, [
   h('path', { d: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z' })
 ])
 
-const FireIcon = () => h('svg', { width: 28, height: 28, viewBox: '0 0 24 24', fill: 'none', stroke: '#fff', 'stroke-width': 2 }, [
+const FireIcon = () => h('svg', { width: 28, height: 28, viewBox: '0 0 24 24', fill: 'none', stroke: '#fff', strokeWidth: 2 }, [
   h('path', { d: 'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38.5-2 1-3a.5.5 0 0 1 .5-.5c0 1.77 1.02 3 2.5 3a2.5 2.5 0 0 0 0-5c-.82 0-1.5.67-1.5 1.5a.5.5 0 0 1-.5-.5c0-1.1.9-2 2-2a2.5 2.5 0 0 1 0 5z' }),
   h('path', { d: 'M15.5 10a2.5 2.5 0 1 0-4 2.35' })
 ])
 
-const CrownIcon = () => h('svg', { width: 28, height: 28, viewBox: '0 0 24 24', fill: 'none', stroke: '#fff', 'stroke-width': 2 }, [
+const CrownIcon = () => h('svg', { width: 28, height: 28, viewBox: '0 0 24 24', fill: 'none', stroke: '#fff', strokeWidth: 2 }, [
   h('path', { d: 'M2 4l3 12h14l3-12-6 7-4-7-6 7z' }),
   h('path', { d: 'M5 10c0 2 1.5 4 4 4s4-2 4-4' })
 ])
 
-const GiftIcon = () => h('svg', { width: 28, height: 28, viewBox: '0 0 24 24', fill: 'none', stroke: '#fff', 'stroke-width': 2 }, [
+const GiftIcon = () => h('svg', { width: 28, height: 28, viewBox: '0 0 24 24', fill: 'none', stroke: '#fff', strokeWidth: 2 }, [
   h('polyline', { points: '20 12 20 22 4 22 4 12' }),
   h('rect', { x: '2', y: '7', width: '20', height: '5' }),
   h('line', { x1: '12', y1: '22', x2: '12', y2: '7' }),
@@ -323,7 +325,7 @@ const handleRecharge = async (paymentMethod: string) => {
 
     if (response?.code === 200) {
       // 充值成功
-      alert(`充值成功！获得 ${selectedPackageData.value.points + (selectedPackageData.value.bonus || 0)} 积分`)
+      toast.success(`充值成功！获得 ${selectedPackageData.value.points + (selectedPackageData.value.bonus || 0)} 积分`)
 
       // 更新全局用户Store中的积分信息
       await userStore.getPointsInfo()
@@ -332,11 +334,11 @@ const handleRecharge = async (paymentMethod: string) => {
       await nextTick()
     } else {
       console.error('充值失败，响应:', response)
-      alert(response?.message || '充值失败，请重试')
+      toast.error(response?.message || '充值失败，请重试')
     }
   } catch (error) {
     console.error('充值失败:', error)
-    alert('充值失败，请重试')
+    toast.error('充值失败，请重试')
   } finally {
     rechargeLoading.value = false
     showConfirmDialog.value = false

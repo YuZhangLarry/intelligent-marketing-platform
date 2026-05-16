@@ -20,6 +20,9 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 积分控制器
@@ -136,8 +139,12 @@ public class PointsController {
         Long userId = tokenService.getUserId();
         List<PointsHistory> records = pointsService.getExpenseRecords(userId, page, size);
         Long total = pointsService.getExpenseRecordCount(userId);
+
+        Set<Long> userIds = records.stream().map(PointsHistory::getUserId).collect(Collectors.toSet());
+        Map<Long, String> usernameMap = pointsService.getUsernameMap(userIds);
+
         return Result.success(PageResult.of(
-                records.stream().map(this::convertToHistoryVO).toList(),
+                records.stream().map(h -> convertToHistoryVO(h, usernameMap)).toList(),
                 total, page, size
         ));
     }
@@ -157,10 +164,11 @@ public class PointsController {
     /**
      * 转换为HistoryVO
      */
-    private PointsHistoryVO convertToHistoryVO(PointsHistory history) {
+    private PointsHistoryVO convertToHistoryVO(PointsHistory history, Map<Long, String> usernameMap) {
         return PointsHistoryVO.builder()
                 .id(history.getId())
                 .userId(history.getUserId())
+                .username(usernameMap.getOrDefault(history.getUserId(), String.valueOf(history.getUserId())))
                 .type(history.getType())
                 .typeDesc(PointsType.fromCode(history.getType()).getDescription())
                 .source(history.getSource())

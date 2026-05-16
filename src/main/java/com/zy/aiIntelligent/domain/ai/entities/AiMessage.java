@@ -1,15 +1,15 @@
 package com.zy.aiIntelligent.domain.ai.entities;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableLogic;
-import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.*;
 import com.zy.aiIntelligent.domain.ai.enums.FunctionType;
 import com.zy.aiIntelligent.domain.ai.enums.MessageRole;
 import com.zy.aiIntelligent.domain.ai.enums.ModeType;
+import com.zy.aiIntelligent.shared.entities.BaseEntity;
+import lombok.Builder;
 import lombok.Data;
-
-import java.time.LocalDateTime;
+import lombok.EqualsAndHashCode;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
 
 /**
  * AI消息实体
@@ -18,8 +18,11 @@ import java.time.LocalDateTime;
  * @since 2026-02-22
  */
 @Data
+@SuperBuilder
+@NoArgsConstructor
+@EqualsAndHashCode(callSuper = true)
 @TableName("ai_message")
-public class AiMessage {
+public class AiMessage extends BaseEntity {
 
     /**
      * 主键ID
@@ -35,16 +38,19 @@ public class AiMessage {
     /**
      * 机器人ID（关联chat_bot表）
      */
+    @TableField("bot_id")
     private String botId;
 
     /**
      * 模式类型
      */
+    @TableField("mode_type")
     private ModeType modeType;
 
     /**
      * 功能类型
      */
+    @TableField("function_type")
     private FunctionType functionType;
 
     /**
@@ -60,16 +66,19 @@ public class AiMessage {
     /**
      * 任务ID（Agent模式异步任务追踪）
      */
+    @TableField("task_id")
     private String taskId;
 
     /**
      * 迭代ID（创作模式关联前次生成结果）
      */
+    @TableField("iteration_id")
     private String iterationId;
 
     /**
      * 关联资产ID（生成的图片/视频等）
      */
+    @TableField("asset_id")
     private Long assetId;
 
     /**
@@ -78,18 +87,9 @@ public class AiMessage {
     private Integer tokens;
 
     /**
-     * 创建时间
+     * 覆盖父类deleted字段，使@SuperBuilder正确处理默认值
      */
-    private LocalDateTime createdAt;
-
-    /**
-     * 更新时间
-     */
-    private LocalDateTime updatedAt;
-
-    /**
-     * 逻辑删除标识
-     */
+    @Builder.Default
     @TableLogic
-    private Boolean deleted;
+    private Boolean deleted = false;
 }

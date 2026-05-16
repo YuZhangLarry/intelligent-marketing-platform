@@ -2,8 +2,10 @@ package com.zy.aiIntelligent.domain.ai.vo;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.util.Map;
 
@@ -15,6 +17,8 @@ import java.util.Map;
  */
 @Data
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class AgentChatRequest {
 
     /**
@@ -56,18 +60,15 @@ public class AgentChatRequest {
     /**
      * 是否启用思考过程展示（默认true）
      */
-    @Builder.Default
     private Boolean showThinking = true;
 
     /**
      * 是否启用工具调用（默认true）
      */
-    @Builder.Default
     private Boolean enableTools = true;
 
     /**
      * 超时时间（秒）
      */
-    @Builder.Default
     private Integer timeout = 120;
 }

@@ -1,14 +1,14 @@
 package com.zy.aiIntelligent.domain.ai.entities;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableLogic;
-import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.*;
 import com.zy.aiIntelligent.domain.ai.enums.FunctionType;
 import com.zy.aiIntelligent.domain.ai.enums.ModeType;
+import com.zy.aiIntelligent.shared.entities.BaseEntity;
+import lombok.Builder;
 import lombok.Data;
-
-import java.time.LocalDateTime;
+import lombok.EqualsAndHashCode;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
 
 /**
  * AI对话机器人实体
@@ -17,8 +17,11 @@ import java.time.LocalDateTime;
  * @since 2026-02-22
  */
 @Data
+@SuperBuilder
+@NoArgsConstructor
+@EqualsAndHashCode(callSuper = true)
 @TableName("chat_bot")
-public class ChatBot {
+public class ChatBot extends BaseEntity {
 
     /**
      * 主键ID
@@ -29,6 +32,7 @@ public class ChatBot {
     /**
      * 机器人ID（UUID）
      */
+    @TableField("bot_id")
     private String botId;
 
     /**
@@ -49,21 +53,25 @@ public class ChatBot {
     /**
      * 图标背景色（前端展示用）
      */
+    @TableField("icon_bg")
     private String iconBg;
 
     /**
      * 系统提示词
      */
+    @TableField("system_prompt")
     private String systemPrompt;
 
     /**
      * 功能类型
      */
+    @TableField("function_type")
     private FunctionType functionType;
 
     /**
      * 模式类型
      */
+    @TableField("mode_type")
     private ModeType modeType;
 
     /**
@@ -74,21 +82,13 @@ public class ChatBot {
     /**
      * 排序序号
      */
+    @TableField("sort_order")
     private Integer sortOrder;
 
     /**
-     * 创建时间
+     * 覆盖父类deleted字段，使@SuperBuilder正确处理默认值
      */
-    private LocalDateTime createdAt;
-
-    /**
-     * 更新时间
-     */
-    private LocalDateTime updatedAt;
-
-    /**
-     * 逻辑删除标识
-     */
+    @Builder.Default
     @TableLogic
-    private Boolean deleted;
+    private Boolean deleted = false;
 }

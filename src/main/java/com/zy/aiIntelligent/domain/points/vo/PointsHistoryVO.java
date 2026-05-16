@@ -34,6 +34,11 @@ public class PointsHistoryVO {
     private Long userId;
 
     /**
+     * 用户名
+     */
+    private String username;
+
+    /**
      * 积分类型：1-收入，2-支出
      */
     private Integer type;

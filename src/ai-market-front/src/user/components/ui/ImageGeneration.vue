@@ -183,6 +183,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { generateImage as apiGenerateImage, imageApi } from '@/shared/api'
+import { useToast } from '@/shared/composables/useToast'
+
+const toast = useToast()
 
 interface GeneratedImage {
   url: string
@@ -215,7 +218,7 @@ const enhancePrompt = async () => {
     }
   } catch (error: any) {
     console.error('增强提示词失败:', error)
-    alert(error.response?.data?.message || '增强失败，请稍后重试')
+    toast.error(error?.response?.data?.message || error?.message || '增强失败，请稍后重试')
   } finally {
     enhancing.value = false
   }
@@ -245,7 +248,7 @@ const generateImage = async () => {
     }
   } catch (error: any) {
     console.error('生成图片失败:', error)
-    alert(error.response?.data?.message || '生成图片失败，请稍后重试')
+    toast.error(error?.response?.data?.message || error?.message || '生成图片失败，请稍后重试')
   } finally {
     generating.value = false
   }
@@ -261,9 +264,9 @@ const downloadImage = (url: string, index: number) => {
 const copyImageUrl = async (url: string) => {
   try {
     await navigator.clipboard.writeText(url)
-    alert('链接已复制到剪贴板')
+    toast.success('链接已复制到剪贴板')
   } catch {
-    alert('复制失败，请手动复制')
+    toast.error('复制失败，请手动复制')
   }
 }
 </script>

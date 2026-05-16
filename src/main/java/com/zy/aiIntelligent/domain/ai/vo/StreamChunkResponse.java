@@ -66,6 +66,31 @@ public class StreamChunkResponse {
     private List<ToolCall> toolCalls;
 
     /**
+     * 会话ID（Agent交互模式）
+     */
+    private String sessionId;
+
+    /**
+     * 需要补充的字段列表（info_request类型）
+     */
+    private List<String> missingFields;
+
+    /**
+     * 提示消息（info_request类型）
+     */
+    private String promptMessage;
+
+    /**
+     * 已提取的信息（info_request类型）
+     */
+    private Map<String, Object> extractedInfo;
+
+    /**
+     * 结构化结果（result类型）
+     */
+    private Map<String, Object> result;
+
+    /**
      * 创建结束响应
      */
     public static StreamChunkResponse end(String conversationId) {
@@ -132,6 +157,19 @@ public class StreamChunkResponse {
     }
 
     /**
+     * 创建信息请求响应（交互式Agent模式，请求用户补充信息）
+     */
+    public static StreamChunkResponse infoRequest(List<String> missingFields, String promptMessage, Map<String, Object> extractedInfo) {
+        return StreamChunkResponse.builder()
+                .type("info_request")
+                .missingFields(missingFields)
+                .promptMessage(promptMessage)
+                .extractedInfo(extractedInfo)
+                .isEnd(false)
+                .build();
+    }
+
+    /**
      * 创建错误响应
      */
     public static StreamChunkResponse error(String error) {
@@ -167,5 +205,9 @@ public class StreamChunkResponse {
         private String status; // running, completed, error
         private Map<String, Object> input;
         private String output;
+        /** 输出类型: table, file, text */
+        private String outputType;
+        /** 结构化输出数据（表格数据、文件下载信息等） */
+        private Map<String, Object> outputData;
     }
 }

@@ -23,14 +23,14 @@
 
 <script setup lang="ts">
 interface Props {
-  type?: 'text' | 'image' | 'video'
+  type?: 'image' | 'video'
   title?: string
   description?: string
   actionText?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  type: 'text',
+  type: 'image',
   title: '暂无资产',
   description: '开始创作，您的资产将在这里展示',
   actionText: '开始创作'
@@ -41,7 +41,6 @@ defineEmits<{
 }>()
 
 const typeLabels = {
-  text: '文案',
   image: '图片',
   video: '视频'
 }

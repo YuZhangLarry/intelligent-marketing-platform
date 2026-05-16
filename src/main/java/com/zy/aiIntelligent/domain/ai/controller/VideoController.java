@@ -10,14 +10,17 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import lombok.Data;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * 视频生成控制器
@@ -30,11 +33,23 @@ import java.util.*;
 @Tag(name = "视频生成", description = "AI视频生成相关接口 - 支持文生视频、图生视频")
 @RestController
 @RequestMapping("/api/video")
-@RequiredArgsConstructor
 public class VideoController {
 
     private final VideoService videoService;
-    private final PromptEnhancementService promptEnhancementService;  // 新增
+    private final PromptEnhancementService promptEnhancementService;
+    private final ObjectMapper sseObjectMapper;
+
+    // 跟踪每个用户活跃的SSE会话，防止重复轮询
+    private final ConcurrentHashMap<Long, SseEmitter> activeSseSessions = new ConcurrentHashMap<>();
+
+    public VideoController(
+            VideoService videoService,
+            PromptEnhancementService promptEnhancementService,
+            @Qualifier("sseObjectMapper") ObjectMapper sseObjectMapper) {
+        this.videoService = videoService;
+        this.promptEnhancementService = promptEnhancementService;
+        this.sseObjectMapper = sseObjectMapper;
+    }
 
     @Operation(summary = "生成视频", description = "支持文生视频和图生视频，返回任务ID")
     @PostMapping("/generate")
@@ -58,7 +73,7 @@ public class VideoController {
         genRequest.setMarketingStyle(request.getMarketingStyle());
 
         // 生成视频（异步任务）
-        VideoService.VideoGenerationResponse response = videoService.generateVideo(genRequest);
+        VideoService.VideoGenerationResponse response = videoService.generateVideo(genRequest, StpUtil.getLoginIdAsLong());
 
         return Result.success(response);
     }
@@ -95,91 +110,137 @@ public class VideoController {
 
         SseEmitter emitter = new SseEmitter(300000L); // 5分钟超时
 
+        // 在主线程提前获取userId，避免异步线程获取失败
+        Long userId = StpUtil.getLoginIdAsLong();
+
+        // 关闭该用户之前的活跃SSE会话，防止重复轮询
+        SseEmitter previousEmitter = activeSseSessions.put(userId, emitter);
+        if (previousEmitter != null) {
+            log.info("关闭用户 {} 之前的SSE会话", userId);
+            safeComplete(previousEmitter);
+        }
+
         // 异步处理
         new Thread(() -> {
             try {
-                sendEvent(emitter, "start", "正在准备生成视频...", null);
+                if (!sendEvent(emitter, "start", "正在准备生成视频...", null)) return;
 
                 // 提取参数
                 String prompt = extractPrompt(request.getMessage());
                 String marketingStyle = extractMarketingStyle(request.getMessage());
                 String aspectRatio = extractAspectRatio(request.getMessage());
                 Integer duration = extractDuration(request.getMessage());
+                String frameBinary = request.getFrameBinary(); // 获取图片数据
 
-                log.info("对话生成视频 - prompt: {}, ratio: {}, duration: {}, marketing: {}",
-                    prompt, aspectRatio, duration, marketingStyle);
+                // 判断是否为图生视频
+                boolean isImageMode = frameBinary != null && !frameBinary.isEmpty();
+
+                log.info("对话生成视频 - prompt: {}, ratio: {}, duration: {}, marketing: {}, mode: {}",
+                    prompt, aspectRatio, duration, marketingStyle, isImageMode ? "图生视频" : "文生视频");
 
                 // 构建请求
                 VideoService.VideoGenerationRequest genRequest = new VideoService.VideoGenerationRequest();
                 genRequest.setPrompt(prompt);
-                genRequest.setMode("text");
+                genRequest.setMode(isImageMode ? "image" : "text");
                 genRequest.setDuration(duration);
                 genRequest.setAspectRatio(aspectRatio);
                 genRequest.setMarketingStyle(marketingStyle);
+                genRequest.setFrameBinary(frameBinary); // 设置图片数据
 
                 // 发送生成中状态
-                sendEvent(emitter, "submitting", "正在提交任务...", null);
+                if (!sendEvent(emitter, "submitting", "正在提交任务...", null)) return;
 
-                // 提交任务
-                VideoService.VideoGenerationResponse submitResponse = videoService.generateVideo(genRequest);
+                // 提交任务（传入在主线程获取的userId）
+                VideoService.VideoGenerationResponse submitResponse = videoService.generateVideo(genRequest, userId);
 
                 if (submitResponse.getCode() != 200 || submitResponse.getTaskId() == null) {
                     sendEvent(emitter, "error", "任务提交失败：" + submitResponse.getMessage(), null);
-                    emitter.complete();
                     return;
                 }
 
                 String taskId = submitResponse.getTaskId();
-                sendEvent(emitter, "submitted", "任务已提交， taskId: " + taskId, Map.of("taskId", taskId));
+                if (!sendEvent(emitter, "submitted", "任务已提交， taskId: " + taskId, Map.of("taskId", taskId))) return;
 
                 // 轮询任务状态
                 int maxAttempts = 60; // 最多轮询60次（5分钟）
                 int attempt = 0;
+                String lastStage = "";
 
                 while (attempt < maxAttempts) {
                     Thread.sleep(5000); // 每5秒查询一次
 
                     VideoService.VideoGenerationStatusResponse statusResponse = videoService.getTaskStatus(taskId);
+                    String status = statusResponse.getStatus();
+                    log.info("轮询任务状态 - attempt: {}/{}, status: {}", attempt + 1, maxAttempts, status);
 
-                    if ("succeeded".equals(statusResponse.getStatus())) {
-                        // 任务成功
+                    if ("succeeded".equals(status)) {
+                        // 任务成功 - 下载视频到本地并提取封面
+                        String remoteVideoUrl = statusResponse.getVideoUrl();
+
+                        if (!sendEvent(emitter, "downloading", "正在下载视频到本地...", Map.of("taskId", taskId))) return;
+
+                        // 下载视频到本地并提取封面
+                        VideoService.VideoDownloadResult downloadResult =
+                                videoService.downloadVideoToLocal(remoteVideoUrl, userId);
+
+                        String localVideoUrl = downloadResult.getVideoUrl();
+                        String localThumbnailUrl = downloadResult.getThumbnailUrl();
+
+                        // 保存到资产表（使用本地URL）
+                        videoService.saveToAssetWithLocalUrl(userId, prompt, remoteVideoUrl, localThumbnailUrl,
+                                localVideoUrl, aspectRatio, duration);
+
                         Map<String, Object> data = new HashMap<>();
-                        data.put("videoUrl", statusResponse.getVideoUrl());
-                        data.put("coverUrl", statusResponse.getCoverUrl());
+                        data.put("videoUrl", localVideoUrl); // 返回本地视频URL
+                        data.put("thumbnailUrl", localThumbnailUrl); // 返回本地封面URL
                         data.put("taskId", taskId);
+                        log.info("发送completed事件，本地视频URL: {}, 本地封面URL: {}", localVideoUrl, localThumbnailUrl);
                         sendEvent(emitter, "completed", "视频生成完成！", data);
                         break;
-                    } else if ("failed".equals(statusResponse.getStatus()) || "cancelled".equals(statusResponse.getStatus())) {
+                    } else if ("failed".equals(status) || "cancelled".equals(status)) {
                         // 任务失败或取消
                         sendEvent(emitter, "error", "视频生成失败：" + statusResponse.getMessage(), null);
                         break;
                     } else {
-                        // 任务处理中
-                        sendEvent(emitter, "processing", "正在生成中... (" + (attempt + 1) + "/" + maxAttempts + ")",
-                            Map.of("taskId", taskId, "progress", (attempt + 1) * 100 / maxAttempts));
+                        // 根据实际状态发送阶段
+                        String stage;
+                        String stageMessage;
+
+                        if ("in_queue".equals(status)) {
+                            stage = "queued";
+                            stageMessage = "任务排队中...";
+                        } else if ("running".equals(status) || "generating".equals(status)) {
+                            stage = "generating";
+                            stageMessage = "AI正在渲染视频...";
+                        } else {
+                            stage = "processing";
+                            stageMessage = "处理中...";
+                        }
+
+                        // 只在阶段变化时发送事件
+                        if (!stage.equals(lastStage)) {
+                            if (!sendEvent(emitter, stage, stageMessage, Map.of("taskId", taskId))) return;
+                            lastStage = stage;
+                        }
                     }
 
                     attempt++;
                 }
 
                 if (attempt >= maxAttempts) {
-                    sendEvent(emitter, "timeout", "视频生成超时，请稍后查询任务状态", Map.of("taskId", taskId));
+                    sendEvent(emitter, "timeout", "视频生成超时", Map.of("taskId", taskId));
                 }
 
             } catch (Exception e) {
                 log.error("对话生成视频失败", e);
-                try {
+                // 仅当不是客户端断开时尝试发送错误事件
+                if (!isClientDisconnect(e)) {
                     sendEvent(emitter, "error", "视频生成失败：" + e.getMessage(), null);
-                } catch (IOException ioException) {
-                    log.error("发送错误事件失败", ioException);
                 }
             } finally {
-                try {
-                    sendEvent(emitter, "end", null, null);
-                    emitter.complete();
-                } catch (Exception e) {
-                    emitter.completeWithError(e);
-                }
+                safeComplete(emitter);
+                // 清理活跃会话记录
+                activeSseSessions.remove(userId, emitter);
             }
         }).start();
 
@@ -233,17 +294,44 @@ public class VideoController {
     }
 
     /**
-     * 发送SSE事件
+     * 发送SSE事件（使用紧凑型ObjectMapper）
+     * 返回true表示发送成功，false表示客户端已断开
      */
-    private void sendEvent(SseEmitter emitter, String status, String message, Map<String, Object> data) throws IOException {
-        Map<String, Object> eventData = new HashMap<>();
-        eventData.put("type", "video");
-        eventData.put("status", status);
-        eventData.put("message", message);
-        if (data != null) {
-            eventData.put("data", data);
+    private boolean sendEvent(SseEmitter emitter, String status, String message, Map<String, Object> data) {
+        try {
+            Map<String, Object> eventData = new HashMap<>();
+            eventData.put("type", "video");
+            eventData.put("status", status);
+            eventData.put("message", message);
+            if (data != null) {
+                eventData.put("data", data);
+            }
+            // 手动序列化为单行JSON，避免美化输出导致多行问题
+            String json = sseObjectMapper.writeValueAsString(eventData);
+            emitter.send(SseEmitter.event().data(json).name("message"));
+            return true;
+        } catch (IOException e) {
+            log.warn("SSE发送失败，客户端可能已断开: {}", e.getMessage());
+            return false;
         }
-        emitter.send(SseEmitter.event().data(eventData).name("message"));
+    }
+
+    /**
+     * 安全完成SSE连接，忽略已关闭等异常
+     */
+    private void safeComplete(SseEmitter emitter) {
+        try {
+            emitter.complete();
+        } catch (Exception e) {
+            log.debug("SSE连接已完成或已断开: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 判断异常是否为客户端断开连接导致
+     */
+    private boolean isClientDisconnect(Exception e) {
+        return e instanceof IOException || e instanceof java.io.UncheckedIOException;
     }
 
     /**
@@ -366,6 +454,9 @@ public class VideoController {
         @Size(max = 500, message = "消息长度不能超过500字符")
         @Parameter(description = "用户消息", required = true)
         private String message;
+
+        @Parameter(description = "首帧图片Base64（图生视频）")
+        private String frameBinary;
     }
 
     /**

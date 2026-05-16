@@ -1,7 +1,12 @@
 package com.zy.aiIntelligent.domain.ai.entities;
 
 import com.baomidou.mybatisplus.annotation.*;
+import com.zy.aiIntelligent.shared.entities.BaseEntity;
+import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
 
 import java.time.LocalDateTime;
 
@@ -13,8 +18,11 @@ import java.time.LocalDateTime;
  * @since 2026-03-25
  */
 @Data
+@SuperBuilder
+@NoArgsConstructor
+@EqualsAndHashCode(callSuper = true)
 @TableName("marketing_session")
-public class MarketingSession {
+public class MarketingSession extends BaseEntity {
 
     /**
      * 主键ID
@@ -25,6 +33,7 @@ public class MarketingSession {
     /**
      * 会话ID（UUID）
      */
+    @TableField("session_id")
     private String sessionId;
 
     /**
@@ -35,6 +44,7 @@ public class MarketingSession {
     /**
      * 提取的信息（JSON格式）
      */
+    @TableField("extracted_info")
     private String extractedInfo;
 
     /**
@@ -45,30 +55,25 @@ public class MarketingSession {
     /**
      * 流程结果（JSON格式）
      */
+    @TableField("workflow_result")
     private String workflowResult;
 
     /**
      * 错误信息
      */
+    @TableField("error_message")
     private String errorMessage;
-
-    /**
-     * 是否已删除
-     */
-    private Boolean deleted;
-
-    /**
-     * 创建时间
-     */
-    private LocalDateTime createdAt;
-
-    /**
-     * 更新时间
-     */
-    private LocalDateTime updatedAt;
 
     /**
      * 过期时间
      */
+    @TableField("expire_at")
     private LocalDateTime expireAt;
+
+    /**
+     * 覆盖父类deleted字段，使@SuperBuilder正确处理默认值
+     */
+    @Builder.Default
+    @TableLogic
+    private Boolean deleted = false;
 }

@@ -3,8 +3,11 @@ import type { AxiosPromise } from 'axios'
 
 // 登录请求参数
 interface LoginData {
-  username: string
-  password: string
+  phone?: string
+  username?: string
+  password?: string
+  code?: string
+  loginType?: string  // PASSWORD / SMS / ADMIN，默认PASSWORD
 }
 
 // ==================== 积分记录相关类型 ====================
@@ -13,6 +16,7 @@ interface LoginData {
 interface PointsHistoryData {
   id: number
   userId: number
+  username?: string
   type: number           // 1-收入，2-支出
   typeDesc: string
   source: number
@@ -52,6 +56,12 @@ interface ToolData {
   [key: string]: any
 }
 
+// 管理员登录请求参数
+interface AdminLoginData {
+  username: string
+  password: string
+}
+
 // 用户相关 API
 export const authApi = {
   login(data: LoginData): AxiosPromise {
@@ -60,6 +70,15 @@ export const authApi = {
       method: 'post',
       data,
       skipErrorNotification: true  // 登录错误由登录页面自行处理
+    })
+  },
+
+  adminLogin(data: AdminLoginData): AxiosPromise {
+    return request({
+      url: '/auth/admin/login',
+      method: 'post',
+      data,
+      skipErrorNotification: true
     })
   },
 
@@ -313,6 +332,21 @@ export const videoApi = {
       method: 'post',
       data: { prompt }
     })
+  },
+
+  // 查询视频任务状态
+  getTaskStatus(taskId: string): AxiosPromise<{
+    taskId: string
+    status: string
+    videoUrl?: string
+    coverUrl?: string
+    model?: string
+    message?: string
+  }> {
+    return request({
+      url: `/video/task/${taskId}`,
+      method: 'get'
+    })
   }
 }
 
@@ -464,7 +498,7 @@ export const chatApi = {
 interface AssetData {
   id: number
   userId: number
-  type: number           // 1-文本, 2-图片, 3-视频, 4-音频
+  type: number           // 2-图片, 3-视频
   title: string
   content?: string
   url?: string
@@ -491,7 +525,7 @@ interface PageResult<T> {
 
 // 获取资产列表参数
 interface GetAssetsParams {
-  type?: number         // 1-文本, 2-图片, 3-视频, 4-音频
+  type?: number         // 2-图片, 3-视频
   page?: number
   size?: number
 }
@@ -676,7 +710,8 @@ export const imageApi = {
 
   // 对话生成图片（SSE流式）- 从用户对话中直接生成图片
   chatGenerate(message: string): Promise<Response> {
-    const token = localStorage.getItem('token') || ''
+    const userStoreStr = localStorage.getItem('ai-market-user')
+    const token = userStoreStr ? JSON.parse(userStoreStr).token : ''
     return fetch('/api/image/chat', {
       method: 'POST',
       headers: {
@@ -896,6 +931,7 @@ export const adminApiKeyApi = {
 // 通知数据
 interface NotificationData {
   id: number
+  userId?: number
   type: number
   typeName: string
   title: string
@@ -903,6 +939,7 @@ interface NotificationData {
   linkUrl?: string
   linkType?: string
   isRead: boolean
+  readAt?: string
   createdAt: string
 }
 
@@ -977,7 +1014,7 @@ export const notificationApi = {
 }
 
 // 导出类型供外部使用
-export type { NotificationData, NotificationPageResult, GetNotificationsParams }
+export type { NotificationData, NotificationPageResult, GetNotificationsParams, SendNotificationParams }
 
 // ==================== 管理员用户管理相关类型定义 ====================
 
@@ -1038,7 +1075,7 @@ interface PageResult<T> {
 
 export const adminUserApi = {
   // 分页查询用户列表
-  getPage(params: { page?: number; size?: number; username?: string }): AxiosPromise<PageResult<AdminUserData>> {
+  getPage(params: { page?: number; size?: number; username?: string; roleId?: number }): AxiosPromise<PageResult<AdminUserData>> {
     return request({
       url: '/admin/user/page',
       method: 'get',
@@ -1176,6 +1213,23 @@ export const adminRoleApi = {
       url: `/admin/role/${roleId}`,
       method: 'delete'
     })
+  },
+
+  // 获取角色权限
+  getPermissions(roleId: number): AxiosPromise<number[]> {
+    return request({
+      url: `/admin/role/${roleId}/permissions`,
+      method: 'get'
+    })
+  },
+
+  // 分配角色权限
+  assignPermissions(roleId: number, permissionIds: number[]): AxiosPromise<void> {
+    return request({
+      url: `/admin/role/${roleId}/permissions`,
+      method: 'put',
+      data: permissionIds
+    })
   }
 }
 
@@ -1260,6 +1314,314 @@ export const adminDashboardApi = {
   }
 }
 
+// ==================== 管理员权限管理相关 API ====================
+
+export const adminPermissionApi = {
+  // 获取所有权限
+  getList(): AxiosPromise<PermissionData[]> {
+    return request({
+      url: '/admin/permission/list',
+      method: 'get'
+    })
+  },
+
+  // 分页查询权限
+  getPage(params?: { page?: number; size?: number }): AxiosPromise<PageResult<PermissionData>> {
+    return request({
+      url: '/admin/permission/page',
+      method: 'get',
+      params
+    })
+  },
+
+  // 获取权限详情
+  getById(permissionId: number): AxiosPromise<PermissionData> {
+    return request({
+      url: `/admin/permission/${permissionId}`,
+      method: 'get'
+    })
+  },
+
+  // 创建权限
+  create(data: Partial<PermissionData>): AxiosPromise<PermissionData> {
+    return request({
+      url: '/admin/permission',
+      method: 'post',
+      data
+    })
+  },
+
+  // 更新权限
+  update(data: Partial<PermissionData>): AxiosPromise<PermissionData> {
+    return request({
+      url: '/admin/permission',
+      method: 'put',
+      data
+    })
+  },
+
+  // 删除权限
+  delete(permissionId: number): AxiosPromise<void> {
+    return request({
+      url: `/admin/permission/${permissionId}`,
+      method: 'delete'
+    })
+  }
+}
+
+// 权限数据类型
+interface PermissionData {
+  id: number
+  parentId?: number
+  permissionCode: string
+  permissionName: string
+  permissionType?: number
+  path?: string
+  perms?: string
+  icon?: string
+  sortOrder?: number
+  createdAt?: string
+}
+
+// ==================== 管理员通知管理相关 API ====================
+
+// 发送通知参数
+interface SendNotificationParams {
+  type: number
+  title: string
+  content: string
+}
+
+export const adminNotificationApi = {
+  // 分页查询所有通知
+  getPage(params?: { page?: number; size?: number; type?: number }): AxiosPromise<NotificationPageResult> {
+    return request({
+      url: '/admin/notification/page',
+      method: 'get',
+      params
+    })
+  },
+
+  // 向所有用户广播通知
+  send(data: SendNotificationParams): AxiosPromise<void> {
+    return request({
+      url: '/admin/notification/send',
+      method: 'post',
+      data
+    })
+  },
+
+  // 删除通知
+  delete(notifyId: number): AxiosPromise<void> {
+    return request({
+      url: `/admin/notification/${notifyId}`,
+      method: 'delete'
+    })
+  }
+}
+
+// ==================== 管理员商品管理相关 API ====================
+
+interface ProductData {
+  id?: number
+  name: string
+  description?: string
+  price: number
+  points?: number
+  bonus?: number
+  sales?: number
+  imageUrl?: string
+  sortOrder?: number
+  status?: number
+  createdAt?: string
+}
+
+export const adminProductApi = {
+  getPage(params?: { page?: number; size?: number; keyword?: string }): AxiosPromise<PageResult<ProductData>> {
+    return request({ url: '/admin/product/page', method: 'get', params })
+  },
+
+  getList(): AxiosPromise<ProductData[]> {
+    return request({ url: '/admin/product/list', method: 'get' })
+  },
+
+  getById(id: number): AxiosPromise<ProductData> {
+    return request({ url: `/admin/product/${id}`, method: 'get' })
+  },
+
+  create(data: Partial<ProductData>): AxiosPromise<ProductData> {
+    return request({ url: '/admin/product', method: 'post', data })
+  },
+
+  update(data: Partial<ProductData>): AxiosPromise<ProductData> {
+    return request({ url: '/admin/product', method: 'put', data })
+  },
+
+  delete(id: number): AxiosPromise<void> {
+    return request({ url: `/admin/product/${id}`, method: 'delete' })
+  }
+}
+
+// ==================== 管理员内容管理相关 API ====================
+
+interface ArticleData {
+  id?: number
+  title: string
+  content?: string
+  excerpt?: string
+  type?: number
+  coverImage?: string
+  views?: number
+  likes?: number
+  comments?: number
+  status?: number
+  createdAt?: string
+}
+
+export const adminArticleApi = {
+  getPage(params?: { page?: number; size?: number; keyword?: string; type?: number }): AxiosPromise<PageResult<ArticleData>> {
+    return request({ url: '/admin/article/page', method: 'get', params })
+  },
+
+  getById(id: number): AxiosPromise<ArticleData> {
+    return request({ url: `/admin/article/${id}`, method: 'get' })
+  },
+
+  create(data: Partial<ArticleData>): AxiosPromise<ArticleData> {
+    return request({ url: '/admin/article', method: 'post', data })
+  },
+
+  update(data: Partial<ArticleData>): AxiosPromise<ArticleData> {
+    return request({ url: '/admin/article', method: 'put', data })
+  },
+
+  delete(id: number): AxiosPromise<void> {
+    return request({ url: `/admin/article/${id}`, method: 'delete' })
+  }
+}
+
+// ==================== 管理员积分记录相关类型定义 ====================
+
+// 积分历史数据
+interface AdminPointsHistoryData {
+  id: number
+  userId: number
+  username?: string
+  type: number
+  typeDesc: string
+  source: number
+  sourceDesc: string
+  amount: number
+  beforeBalance: number
+  afterBalance: number
+  refId?: string
+  refType?: string
+  remark?: string
+  createdAt: string
+}
+
+// ==================== 管理员积分记录相关 API ====================
+
+export const adminPointsHistoryApi = {
+  // 分页查询所有积分记录
+  getPage(params?: { page?: number; size?: number; keyword?: string; type?: number }): AxiosPromise<PageResult<AdminPointsHistoryData>> {
+    return request({
+      url: '/admin/points/history/page',
+      method: 'get',
+      params
+    })
+  },
+
+  // 获取指定用户积分记录
+  getByUserId(userId: number, params?: { page?: number; size?: number }): AxiosPromise<PageResult<AdminPointsHistoryData>> {
+    return request({
+      url: `/admin/points/history/${userId}`,
+      method: 'get',
+      params
+    })
+  }
+}
+
+// ==================== 管理员 Bot 管理相关类型定义 ====================
+
+// Bot 数据（管理员）
+interface AdminBotData {
+  id?: number
+  botId?: string
+  name: string
+  description?: string
+  systemPrompt?: string
+  functionType: string
+  modeType: string
+  status: number
+  sortOrder?: number
+  createdAt?: string
+  updatedAt?: string
+}
+
+// ==================== 管理员 Bot 管理相关 API ====================
+
+export const adminBotApi = {
+  // 分页查询
+  getPage(params?: { page?: number; size?: number; keyword?: string }): AxiosPromise<PageResult<AdminBotData>> {
+    return request({
+      url: '/admin/bot/page',
+      method: 'get',
+      params
+    })
+  },
+
+  // 获取所有
+  getList(): AxiosPromise<AdminBotData[]> {
+    return request({
+      url: '/admin/bot/list',
+      method: 'get'
+    })
+  },
+
+  // 获取详情
+  getById(id: number): AxiosPromise<AdminBotData> {
+    return request({
+      url: `/admin/bot/${id}`,
+      method: 'get'
+    })
+  },
+
+  // 创建
+  create(data: Partial<AdminBotData>): AxiosPromise<AdminBotData> {
+    return request({
+      url: '/admin/bot',
+      method: 'post',
+      data
+    })
+  },
+
+  // 更新
+  update(id: number, data: Partial<AdminBotData>): AxiosPromise<AdminBotData> {
+    return request({
+      url: `/admin/bot/${id}`,
+      method: 'put',
+      data
+    })
+  },
+
+  // 删除
+  delete(id: number): AxiosPromise<void> {
+    return request({
+      url: `/admin/bot/${id}`,
+      method: 'delete'
+    })
+  },
+
+  // 切换状态
+  toggleStatus(id: number): AxiosPromise<void> {
+    return request({
+      url: `/admin/bot/${id}/toggle-status`,
+      method: 'put'
+    })
+  }
+}
+
 // 导出类型
 export type {
   AdminUserData,
@@ -1273,7 +1635,79 @@ export type {
   DashboardTrendData,
   NameValueData,
   DashboardDistributionData,
-  DashboardOverviewData
+  DashboardOverviewData,
+  AdminBotData,
+  AdminPointsHistoryData,
+  PermissionData,
+  ProductData,
+  ArticleData
+}
+
+// ==================== 管理员资产管理相关 API ====================
+
+export const adminAssetApi = {
+  // 分页查询所有资产
+  getPage(params?: { page?: number; size?: number; keyword?: string; type?: number; userId?: number }): AxiosPromise {
+    return request({
+      url: '/admin/asset/page',
+      method: 'get',
+      params
+    })
+  },
+
+  // 资产统计
+  getStats(): AxiosPromise<{ total: number; image: number; video: number }> {
+    return request({
+      url: '/admin/asset/stats',
+      method: 'get'
+    })
+  },
+
+  // 获取资产详情
+  getById(id: number): AxiosPromise {
+    return request({
+      url: `/admin/asset/${id}`,
+      method: 'get'
+    })
+  },
+
+  // 删除资产
+  delete(id: number): AxiosPromise<void> {
+    return request({
+      url: `/admin/asset/${id}`,
+      method: 'delete'
+    })
+  },
+
+  // 批量删除资产
+  batchDelete(ids: number[]): AxiosPromise<void> {
+    return request({
+      url: '/admin/asset/batch',
+      method: 'delete',
+      data: ids
+    })
+  }
+}
+
+// ==================== 管理员对话管理相关 API ====================
+
+export const adminChatApi = {
+  // 获取对话统计
+  getStats(): AxiosPromise {
+    return request({
+      url: '/admin/chat/stats',
+      method: 'get'
+    })
+  },
+
+  // 分页查询对话列表
+  getPage(params?: Record<string, any>): AxiosPromise {
+    return request({
+      url: '/admin/chat',
+      method: 'get',
+      params
+    })
+  }
 }
 
 // ==================== 系统配置相关类型定义 ====================
@@ -1305,7 +1739,7 @@ export const adminConfigApi = {
   // 获取所有配置
   getAll(): AxiosPromise<SystemConfigData[]> {
     return request({
-      url: '/admin/api/config',
+      url: '/admin/config',
       method: 'get'
     })
   },
@@ -1313,7 +1747,7 @@ export const adminConfigApi = {
   // 根据分组获取配置
   getByGroup(group: string): AxiosPromise<SystemConfigData[]> {
     return request({
-      url: `/admin/api/config/group/${group}`,
+      url: `/admin/config/group/${group}`,
       method: 'get'
     })
   },
@@ -1321,7 +1755,7 @@ export const adminConfigApi = {
   // 获取单个配置
   get(configKey: string): AxiosPromise<SystemConfigData> {
     return request({
-      url: `/admin/api/config/${configKey}`,
+      url: `/admin/config/${configKey}`,
       method: 'get'
     })
   },
@@ -1329,7 +1763,7 @@ export const adminConfigApi = {
   // 更新配置
   update(data: UpdateConfigData): AxiosPromise<void> {
     return request({
-      url: '/admin/api/config',
+      url: '/admin/config',
       method: 'put',
       data
     })
@@ -1338,7 +1772,7 @@ export const adminConfigApi = {
   // 批量更新配置
   batchUpdate(data: UpdateConfigData[]): AxiosPromise<void> {
     return request({
-      url: '/admin/api/config/batch',
+      url: '/admin/config/batch',
       method: 'put',
       data
     })
@@ -1347,7 +1781,7 @@ export const adminConfigApi = {
   // 创建配置
   create(data: Partial<SystemConfigData>): AxiosPromise<void> {
     return request({
-      url: '/admin/api/config',
+      url: '/admin/config',
       method: 'post',
       data
     })
@@ -1356,7 +1790,7 @@ export const adminConfigApi = {
   // 删除配置
   delete(configKey: string): AxiosPromise<void> {
     return request({
-      url: `/admin/api/config/${configKey}`,
+      url: `/admin/config/${configKey}`,
       method: 'delete'
     })
   },
@@ -1364,7 +1798,184 @@ export const adminConfigApi = {
   // 获取按分组的配置Map
   getGroupAsMap(group: string): AxiosPromise<Record<string, string>> {
     return request({
-      url: `/admin/api/config/map/${group}`,
+      url: `/admin/config/map/${group}`,
+      method: 'get'
+    })
+  }
+}
+
+// ==================== 日志相关类型定义 ====================
+
+// 统一日志数据（合并登录日志和操作日志）
+export interface LogData {
+  id: number
+  userId?: number
+  username?: string
+  logType: string           // LOGIN/OPERATION
+  operationType: string     // LOGIN/LOGOUT/CREATE/UPDATE/DELETE/OTHER
+  module?: string
+  description?: string
+  requestMethod?: string
+  requestUrl?: string
+  requestParams?: string
+  responseData?: string
+  ipAddress?: string
+  location?: string
+  userAgent?: string
+  browser?: string
+  os?: string
+  status: number
+  errorMsg?: string
+  executeTime?: number
+  createdAt: string
+  updatedAt?: string
+}
+
+// 分页查询参数
+export interface LogPageParams {
+  pageNum: number
+  pageSize: number
+  logType?: string          // LOGIN/OPERATION - 用于过滤日志类型
+  userId?: number
+  username?: string
+  operationType?: string
+  module?: string
+  status?: number
+  startTime?: string
+  endTime?: string
+}
+
+// 分页结果
+export interface LogPageResult {
+  records: LogData[]
+  total: number
+  current: number
+  size: number
+}
+
+// ==================== 日志相关 API ====================
+
+// 统一日志API
+export const adminLogApi = {
+  // 分页查询日志（通过logType参数过滤登录日志或操作日志）
+  page(params: LogPageParams): AxiosPromise<LogPageResult> {
+    return request({
+      url: '/admin/log/page',
+      method: 'get',
+      params
+    })
+  },
+
+  // 获取日志详情
+  getById(id: number): AxiosPromise<LogData> {
+    return request({
+      url: `/admin/log/${id}`,
+      method: 'get'
+    })
+  },
+
+  // 删除日志
+  delete(id: number): AxiosPromise<void> {
+    return request({
+      url: `/admin/log/${id}`,
+      method: 'delete'
+    })
+  },
+
+  // 清空指定类型的日志
+  clean(logType: string): AxiosPromise<void> {
+    return request({
+      url: `/admin/log/clean/${logType}`,
+      method: 'delete'
+    })
+  },
+
+  // 导出日志
+  export(params: LogPageParams): AxiosPromise<Blob> {
+    return request({
+      url: '/admin/log/export',
+      method: 'get',
+      params,
+      responseType: 'blob'
+    })
+  }
+}
+
+// 兼容旧API（保持向后兼容）
+export interface OperationLogData {
+  id: number
+  userId: number
+  username: string
+  operationType: string
+  module: string
+  description: string
+  requestMethod: string
+  requestUrl: string
+  requestParams?: string
+  responseData?: string
+  ipAddress: string
+  userAgent: string
+  status: number
+  errorMsg?: string
+  executeTime?: number
+  createdAt: string
+}
+
+export interface LoginLogData {
+  id: number
+  userId: number
+  username: string
+  loginType: string
+  ipAddress: string
+  location?: string
+  browser?: string
+  os?: string
+  status: number
+  errorMsg?: string
+  createdAt: string
+}
+
+export const adminOperationLogApi = {
+  // 分页查询操作日志
+  page(params: LogPageParams): AxiosPromise<LogPageResult<OperationLogData>> {
+    return request({
+      url: '/admin/log/page',
+      method: 'get',
+      params: { ...params, logType: 'OPERATION' }
+    })
+  },
+
+  // 获取操作日志详情
+  getById(id: number): AxiosPromise<OperationLogData> {
+    return request({
+      url: `/admin/log/${id}`,
+      method: 'get'
+    })
+  },
+
+  // 删除操作日志
+  delete(id: number): AxiosPromise<void> {
+    return request({
+      url: `/admin/log/${id}`,
+      method: 'delete'
+    })
+  }
+}
+
+export const adminLoginLogApi = {
+  // 分页查询登录日志
+  page(params: LogPageParams): AxiosPromise<LogPageResult<LoginLogData>> {
+    return request({
+      url: '/admin/log/page',
+      method: 'get',
+      params: { ...params, logType: 'LOGIN' }
+    })
+  },
+
+  // 获取登录日志详情
+  getById(id: number): AxiosPromise<LoginLogData> {
+    return request({
+      url: `/admin/log/${id}`,
       method: 'get'
     })
   }

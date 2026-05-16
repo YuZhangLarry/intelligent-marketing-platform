@@ -3,6 +3,7 @@ package com.zy.aiIntelligent.domain.notification.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.zy.aiIntelligent.domain.notification.entities.Notification;
 import com.zy.aiIntelligent.domain.notification.enums.NotificationType;
 import com.zy.aiIntelligent.domain.notification.mapper.NotificationMapper;
@@ -12,6 +13,8 @@ import com.zy.aiIntelligent.domain.points.enums.PointsSource;
 import com.zy.aiIntelligent.domain.points.enums.PointsType;
 import com.zy.aiIntelligent.domain.points.mapper.PointsHistoryMapper;
 import com.zy.aiIntelligent.domain.points.services.PointsService;
+import com.zy.aiIntelligent.domain.user.entities.User;
+import com.zy.aiIntelligent.domain.user.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -40,6 +43,7 @@ public class NotificationService {
     private final NotificationMapper notificationMapper;
     private final PointsHistoryMapper pointsHistoryMapper;
     private final PointsService pointsService;
+    private final UserMapper userMapper;
 
     /**
      * 处理每日登录奖励（轻量实现，无签到表）
@@ -190,6 +194,49 @@ public class NotificationService {
     public Long sendAssetNotification(Long userId, String title, String content, Long assetId) {
         return sendNotification(userId, NotificationType.AI_ASSET, title, content,
                 "/user/assets", "route", assetId, "asset");
+    }
+
+    /**
+     * 管理员分页查询所有通知
+     */
+    public IPage<NotificationVO> pageAll(int page, int size, Integer type) {
+        LambdaQueryWrapper<Notification> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Notification::getDeleted, false);
+        if (type != null) wrapper.eq(Notification::getType, type);
+        wrapper.orderByDesc(Notification::getCreatedAt);
+
+        Page<Notification> pageParam = new Page<>(page, size);
+        IPage<Notification> result = notificationMapper.selectPage(pageParam, wrapper);
+
+        return result.convert(this::convertToVO);
+    }
+
+    /**
+     * 管理员向所有用户广播通知
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void broadcastToAll(Integer type, String title, String content) {
+        // 查询所有用户ID
+        QueryWrapper<User> queryWrapper = new QueryWrapper<>();
+        queryWrapper.select("id");
+        List<Object> userIdObjs = userMapper.selectObjs(queryWrapper);
+        List<Long> userIds = userIdObjs.stream().map(o -> ((Number) o).longValue()).collect(Collectors.toList());
+        if (userIds == null || userIds.isEmpty()) return;
+
+        NotificationType notificationType = NotificationType.fromCode(type);
+        for (Long userId : userIds) {
+            sendNotification(userId, notificationType, title, content, null, null, null, null);
+        }
+        log.info("广播通知成功，覆盖用户数: {}, title: {}", userIds.size(), title);
+    }
+
+    /**
+     * 管理员删除通知（无需userId校验）
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void adminDelete(Long notifyId) {
+        notificationMapper.deleteById(notifyId);
+        log.info("管理员删除通知，notifyId: {}", notifyId);
     }
 
     private NotificationVO convertToVO(Notification notification) {

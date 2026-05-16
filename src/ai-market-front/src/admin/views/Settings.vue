@@ -255,7 +255,11 @@
 <script setup lang="ts">
 import { ref, h, onMounted } from 'vue'
 import { adminApiKeyApi, type ApiKeyData } from '@/shared/api'
+import { useToast } from '@/shared/composables/useToast'
+import { useConfirm } from '@/shared/composables/useConfirm'
 
+const toast = useToast()
+const { confirm } = useConfirm()
 const activeTab = ref('basic')
 
 // API Key Management
@@ -274,22 +278,22 @@ const createdKey = ref<ApiKeyData | null>(null)
 const showKeySuccess = ref(false)
 
 // Icon components using h function
-const SettingsIcon = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const SettingsIcon = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('circle', { cx: 12, cy: 12, r: 3 }),
   h('path', { d: 'M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z' })
 ])
 
-const PaymentIcon = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const PaymentIcon = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('rect', { x: 1, y: 4, width: 22, height: 16, rx: 2, ry: 2 }),
   h('line', { x1: 1, y1: 10, x2: 23, y2: 10 })
 ])
 
-const SecurityIcon = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const SecurityIcon = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('rect', { x: 3, y: 11, width: 18, height: 11, rx: 2, ry: 2 }),
   h('path', { d: 'M7 11V7a5 5 0 0110 0v4' })
 ])
 
-const KeyIcon = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const KeyIcon = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('path', { d: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.778 7.778 5.5 5.5 0 017.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4' })
 ])
 
@@ -320,8 +324,8 @@ const tabs = [
 const loadApiKeys = async () => {
   loading.value = true
   try {
-    const { data } = await adminApiKeyApi.list()
-    apiKeys.value = data.data || []
+    const res = await adminApiKeyApi.list() as any
+    apiKeys.value = res.data || []
   } catch (error) {
     console.error('Failed to load API keys:', error)
   } finally {
@@ -348,30 +352,30 @@ const closeCreateDialog = () => {
 
 const createApiKey = async () => {
   if (!apiKeyForm.value.name.trim()) {
-    alert('请输入密钥名称')
+    toast.warning('请输入密钥名称')
     return
   }
 
   creating.value = true
   try {
-    const { data } = await adminApiKeyApi.create({
+    const res = await adminApiKeyApi.create({
       name: apiKeyForm.value.name,
       scopes: apiKeyForm.value.scopes,
       expireDays: apiKeyForm.value.expireDays || undefined
-    })
-    createdKey.value = data.data
+    }) as any
+    createdKey.value = res.data
     showKeySuccess.value = true
     await loadApiKeys()
   } catch (error) {
     console.error('Failed to create API key:', error)
-    alert('创建API密钥失败')
+    toast.error('创建API密钥失败')
   } finally {
     creating.value = false
   }
 }
 
 const deleteApiKey = async (keyId: number) => {
-  if (!confirm('确定要删除此API密钥吗？删除后无法恢复。')) {
+  if (!await confirm({ message: '确定要删除此API密钥吗？删除后无法恢复。', type: 'danger' })) {
     return
   }
 
@@ -380,7 +384,7 @@ const deleteApiKey = async (keyId: number) => {
     await loadApiKeys()
   } catch (error) {
     console.error('Failed to delete API key:', error)
-    alert('删除API密钥失败')
+    toast.error('删除API密钥失败')
   }
 }
 
@@ -394,15 +398,15 @@ const toggleApiKeyStatus = async (keyId: number, currentStatus: number) => {
     await loadApiKeys()
   } catch (error) {
     console.error('Failed to toggle API key status:', error)
-    alert('更改API密钥状态失败')
+    toast.error('更改API密钥状态失败')
   }
 }
 
 const copyApiKey = (accessKey: string) => {
   navigator.clipboard.writeText(accessKey).then(() => {
-    alert('API密钥已复制到剪贴板')
+    toast.success('API密钥已复制到剪贴板')
   }).catch(() => {
-    alert('复制失败，请手动复制')
+    toast.error('复制失败，请手动复制')
   })
 }
 

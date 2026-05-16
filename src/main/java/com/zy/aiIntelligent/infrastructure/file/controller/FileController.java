@@ -60,25 +60,25 @@ public class FileController {
     }
 
     /**
-     * 上传音频
+     * 上传音频（已废弃，不再支持音频类型资产）
      *
      * @param file 文件
      * @return 上传结果
      */
     @PostMapping("/upload/audio")
     public Result<UploadResult> uploadAudio(@RequestParam("file") MultipartFile file) {
-        return uploadFile(file, "audios", AssetType.AUDIO);
+        return Result.error("音频上传功能已下线");
     }
 
     /**
-     * 上传文档
+     * 上传文档（已废弃，不再支持文本类型资产）
      *
      * @param file 文件
      * @return 上传结果
      */
     @PostMapping("/upload/document")
     public Result<UploadResult> uploadDocument(@RequestParam("file") MultipartFile file) {
-        return uploadFile(file, "documents", AssetType.TEXT);
+        return Result.error("文档上传功能已下线");
     }
 
     /**
@@ -235,6 +235,7 @@ public class FileController {
      */
     @GetMapping("/**")
     public ResponseEntity<byte[]> getFile(HttpServletRequest request) {
+
         try {
             // 获取请求路径中的文件路径
             String requestURI = request.getRequestURI();
@@ -268,16 +269,29 @@ public class FileController {
                     contentType = "image/webp";
                 } else if (fileName.endsWith(".svg")) {
                     contentType = "image/svg+xml";
+                } else if (fileName.endsWith(".mp4")) {
+                    contentType = "video/mp4";
+                } else if (fileName.endsWith(".webm")) {
+                    contentType = "video/webm";
                 } else {
                     contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
                 }
             }
 
-            // 缓存控制：图片缓存1天，其他文件不缓存
+            // 缓存控制：图片缓存1天，视频缓存7天，其他文件不缓存
             if (contentType.startsWith("image/")) {
                 return ResponseEntity.ok()
                         .contentType(MediaType.parseMediaType(contentType))
                         .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
+                        .body(fileContent);
+            }
+
+            if (contentType.startsWith("video/")) {
+                return ResponseEntity.ok()
+                        .contentType(MediaType.parseMediaType(contentType))
+                        .header(HttpHeaders.CACHE_CONTROL, "public, max-age=604800")
+                        // 添加视频播放相关响应头
+                        .header(HttpHeaders.ACCEPT_RANGES, "bytes")
                         .body(fileContent);
             }
 

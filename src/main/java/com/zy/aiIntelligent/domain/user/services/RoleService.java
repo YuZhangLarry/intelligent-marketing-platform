@@ -4,7 +4,9 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zy.aiIntelligent.domain.user.entities.Role;
+import com.zy.aiIntelligent.domain.user.entities.RolePermission;
 import com.zy.aiIntelligent.domain.user.mapper.RoleMapper;
+import com.zy.aiIntelligent.domain.user.mapper.RolePermissionMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -12,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * 角色服务
@@ -25,6 +28,7 @@ import java.util.Optional;
 public class RoleService {
 
     private final RoleMapper roleMapper;
+    private final RolePermissionMapper rolePermissionMapper;
 
     /**
      * 创建角色
@@ -144,7 +148,39 @@ public class RoleService {
             throw new IllegalArgumentException("角色不存在");
         }
 
+        // 删除角色时同时删除角色的权限关联
+        rolePermissionMapper.delete(
+            new LambdaQueryWrapper<RolePermission>().eq(RolePermission::getRoleId, roleId)
+        );
         roleMapper.deleteById(roleId);
         log.info("删除角色成功，roleId: {}", roleId);
+    }
+
+    /**
+     * 获取角色的权限ID列表
+     */
+    public List<Long> getPermissionIdsByRoleId(Long roleId) {
+        return rolePermissionMapper.selectList(
+            new LambdaQueryWrapper<RolePermission>().eq(RolePermission::getRoleId, roleId)
+        ).stream().map(RolePermission::getPermissionId).collect(Collectors.toList());
+    }
+
+    /**
+     * 为角色分配权限（全量替换）
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void assignPermissions(Long roleId, List<Long> permissionIds) {
+        // 删除旧关联
+        rolePermissionMapper.delete(
+            new LambdaQueryWrapper<RolePermission>().eq(RolePermission::getRoleId, roleId)
+        );
+        // 插入新关联
+        for (Long permissionId : permissionIds) {
+            RolePermission rp = new RolePermission();
+            rp.setRoleId(roleId);
+            rp.setPermissionId(permissionId);
+            rolePermissionMapper.insert(rp);
+        }
+        log.info("分配权限成功，roleId: {}, count: {}", roleId, permissionIds.size());
     }
 }

@@ -40,7 +40,9 @@
 <script setup lang="ts">
 import { ref, h } from 'vue'
 import { AppSidebar, RechargeDialog, PackageCard, Button } from '@/components'
+import { useToast } from '@/shared/composables/useToast'
 
+const toast = useToast()
 const activeNav = ref('home')
 const showRechargeDialog = ref(false)
 const selectedPackage = ref(3)
@@ -60,7 +62,7 @@ const packages = [
 const handleRecharge = (packageId: number | string, paymentMethod: string) => {
   const pkg = packages.find(p => p.id === packageId)
   console.log('充值:', { packageId, paymentMethod, pkg })
-  alert(`充值确认：套餐 ¥${pkg?.price} - ${paymentMethod}`)
+  toast.info(`充值确认：套餐 ¥${pkg?.price} - ${paymentMethod}`)
 }
 </script>
 

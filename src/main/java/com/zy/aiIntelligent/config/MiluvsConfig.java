@@ -19,7 +19,7 @@ import org.springframework.context.annotation.Configuration;
  * @Date: 2025 /11 /30 / 4:27
  * @Description: 配置 Milvus Vector Store
  */
-@Configuration
+// @Configuration  // 暂时禁用Milvus，目前不需要向量库
 public class MiluvsConfig {
     // --- Milvus 连接相关的配置项 ---
     // 您可以从 application.properties 或 application.yml 中读取这些配置

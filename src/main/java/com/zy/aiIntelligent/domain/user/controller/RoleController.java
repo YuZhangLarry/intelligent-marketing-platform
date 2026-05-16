@@ -9,6 +9,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 /**
  * 角色管理控制器
  *
@@ -108,6 +110,34 @@ public class RoleController {
     public Result<Void> deleteRole(@PathVariable Long roleId) {
         log.info("删除角色，roleId: {}", roleId);
         roleService.delete(roleId);
+        return Result.success();
+    }
+
+    /**
+     * 获取角色的权限ID列表
+     *
+     * @param roleId 角色ID
+     * @return 权限ID列表
+     */
+    @GetMapping("/{roleId}/permissions")
+    @SaCheckRole("ROLE_ADMIN")
+    public Result<List<Long>> getRolePermissions(@PathVariable Long roleId) {
+        log.info("获取角色权限，roleId: {}", roleId);
+        return Result.success(roleService.getPermissionIdsByRoleId(roleId));
+    }
+
+    /**
+     * 为角色分配权限
+     *
+     * @param roleId       角色ID
+     * @param permissionIds 权限ID列表
+     * @return 成功响应
+     */
+    @PutMapping("/{roleId}/permissions")
+    @SaCheckRole("ROLE_ADMIN")
+    public Result<Void> assignPermissions(@PathVariable Long roleId, @RequestBody List<Long> permissionIds) {
+        log.info("分配角色权限，roleId: {}, count: {}", roleId, permissionIds.size());
+        roleService.assignPermissions(roleId, permissionIds);
         return Result.success();
     }
 }

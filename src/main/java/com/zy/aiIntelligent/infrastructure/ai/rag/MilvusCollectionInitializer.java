@@ -21,7 +21,7 @@ import java.util.List;
  * @Description:
  */
 @Slf4j
-@Component
+// @Component  // 暂时禁用Milvus
 public class MilvusCollectionInitializer {
 
     @Resource

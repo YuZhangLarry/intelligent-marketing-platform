@@ -2,9 +2,10 @@ package com.zy.aiIntelligent.infrastructure.log.aspect;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.zy.aiIntelligent.domain.log.entities.OperationLog;
+import com.zy.aiIntelligent.domain.log.entities.Log;
+import com.zy.aiIntelligent.domain.log.enums.LogType;
 import com.zy.aiIntelligent.domain.log.enums.OperationType;
-import com.zy.aiIntelligent.domain.log.service.OperationLogService;
+import com.zy.aiIntelligent.domain.log.service.LogService;
 import com.zy.aiIntelligent.infrastructure.log.util.SensitiveUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +30,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class OperationLogAspect {
 
-    private final OperationLogService operationLogService;
+    private final LogService logService;
     private final SensitiveUtil sensitiveUtil;
     private final ObjectMapper objectMapper;
 
@@ -60,22 +61,23 @@ public class OperationLogAspect {
             return joinPoint.proceed();
         }
 
-        OperationLog operationLog = new OperationLog();
-        operationLog.setRequestMethod(method);
-        operationLog.setRequestUrl(request.getRequestURI());
-        operationLog.setIpAddress(getIpAddress(request));
-        operationLog.setUserAgent(request.getHeader("User-Agent"));
-        operationLog.setOperationType(OperationType.fromMethod(method).getCode());
+        Log log = new Log();
+        log.setLogType(LogType.OPERATION);
+        log.setRequestMethod(method);
+        log.setRequestUrl(request.getRequestURI());
+        log.setIpAddress(getIpAddress(request));
+        log.setUserAgent(request.getHeader("User-Agent"));
+        log.setOperationType(OperationType.fromMethod(method));
 
         try {
             if (StpUtil.isLogin()) {
                 Long userId = StpUtil.getLoginIdAsLong();
-                operationLog.setUserId(userId);
+                log.setUserId(userId);
                 String username = (String) StpUtil.getSession().get("username");
                 if (username == null || username.isEmpty()) {
                     username = "User-" + userId;
                 }
-                operationLog.setUsername(username);
+                log.setUsername(username);
             }
         } catch (Exception ignored) {
         }
@@ -92,28 +94,27 @@ public class OperationLogAspect {
                     }
                 })
                 .collect(Collectors.joining(", "));
-        operationLog.setRequestParams(requestParams);
-        operationLog.setModule(extractModuleName(request.getRequestURI()));
+        log.setRequestParams(requestParams);
+        log.setModule(extractModuleName(request.getRequestURI()));
 
         Object result = null;
         String resultJson = null;
 
         try {
             result = joinPoint.proceed();
-            operationLog.setStatus(1);
+            log.setStatus(1);
             try {
                 resultJson = objectMapper.writeValueAsString(result);
             } catch (Exception e) {
                 resultJson = result != null ? result.toString() : "null";
             }
         } catch (Exception e) {
-            operationLog.setStatus(0);
-            operationLog.setErrorMsg(e.getMessage());
+            log.setStatus(0);
+            log.setErrorMsg(e.getMessage());
             throw e;
         } finally {
-            operationLog.setExecuteTime(System.currentTimeMillis() - startTime);
-            operationLog.setResponseData(sensitiveUtil.desensitize(resultJson));
-            operationLogService.saveAsync(operationLog);
+            log.setExecuteTime(System.currentTimeMillis() - startTime);
+            logService.saveAsync(log);
         }
 
         return result;

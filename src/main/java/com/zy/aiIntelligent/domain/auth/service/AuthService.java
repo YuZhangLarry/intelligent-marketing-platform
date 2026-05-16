@@ -15,6 +15,7 @@ import com.zy.aiIntelligent.domain.user.mapper.UserRoleMapper;
 import com.zy.aiIntelligent.domain.user.services.PermissionService;
 import com.zy.aiIntelligent.domain.user.services.RoleService;
 import com.zy.aiIntelligent.domain.user.services.UserService;
+import com.zy.aiIntelligent.domain.user.vo.AdminLoginCmd;
 import com.zy.aiIntelligent.domain.user.vo.UserLoginCmd;
 import com.zy.aiIntelligent.domain.user.vo.UserRegisterCmd;
 import com.zy.aiIntelligent.domain.notification.service.NotificationService;
@@ -62,7 +63,8 @@ public class AuthService {
      */
     @Transactional(rollbackFor = Exception.class)
     public LoginVO login(UserLoginCmd cmd, HttpServletRequest request) {
-        log.info("用户登录，username: {}", cmd.getUsername());
+        String loginType = cmd.getLoginType() != null ? cmd.getLoginType() : "PASSWORD";
+        log.info("用户登录，phone: {}, loginType: {}", cmd.getPhone(), loginType);
 
         String ip = getClientIp(request);
         String userAgent = request.getHeader("User-Agent");
@@ -76,11 +78,12 @@ public class AuthService {
             eventPublisher.publishEvent(new LoginEvent(
                     this,
                     null,
-                    cmd.getUsername(),
+                    cmd.getPhone(),
                     ip,
                     userAgent,
                     false,
-                    e.getMessage()
+                    e.getMessage(),
+                    loginType
             ));
             throw e;
         }
@@ -88,8 +91,9 @@ public class AuthService {
         // 创建Token
         String token = tokenService.createToken(user.getId());
 
-        // 将用户名存储到session，方便日志记录
+        // 将用户名和手机号存储到session，方便日志记录
         StpUtil.getSession().set("username", user.getUsername());
+        StpUtil.getSession().set("phone", user.getPhone());
 
         // 更新最后登录信息
         userService.updateLastLoginInfo(user.getId(), ip);
@@ -98,11 +102,12 @@ public class AuthService {
         eventPublisher.publishEvent(new LoginEvent(
                 this,
                 user.getId(),
-                user.getUsername(),
+                user.getPhone(),
                 ip,
                 userAgent,
                 true,
-                null
+                null,
+                loginType
         ));
 
         // 每日登录自动奖励（轻量实现，不阻塞登录）
@@ -129,9 +134,67 @@ public class AuthService {
                 .token(token)
                 .userId(user.getId())
                 .username(user.getUsername())
+                .phone(user.getPhone())
                 .nickname(user.getNickname())
                 .avatar(user.getAvatar())
                 .expireTime(tokenService.getTokenTimeout())
+                .roles(roleCodes)
+                .build();
+    }
+
+    /**
+     * 管理员登录
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public LoginVO adminLogin(AdminLoginCmd cmd, HttpServletRequest request) {
+        log.info("管理员登录，username: {}", cmd.getUsername());
+
+        String ip = getClientIp(request);
+        String userAgent = request.getHeader("User-Agent");
+        User user;
+
+        try {
+            user = userService.adminLogin(cmd);
+        } catch (Exception e) {
+            eventPublisher.publishEvent(new LoginEvent(
+                    this, null, cmd.getUsername(),
+                    ip, userAgent, false, e.getMessage(), "ADMIN"
+            ));
+            throw e;
+        }
+
+        String token = tokenService.createToken(user.getId());
+
+        StpUtil.getSession().set("username", user.getUsername());
+
+        userService.updateLastLoginInfo(user.getId(), ip);
+
+        eventPublisher.publishEvent(new LoginEvent(
+                this, user.getId(), user.getUsername(),
+                ip, userAgent, true, null, "ADMIN"
+        ));
+
+        try {
+            notificationService.handleDailyLoginReward(user.getId());
+        } catch (Exception e) {
+            log.error("每日登录奖励处理失败，不影响登录流程", e);
+        }
+
+        List<UserRole> userRoles = userRoleMapper.selectList(
+                new LambdaQueryWrapper<UserRole>().eq(UserRole::getUserId, user.getId())
+        );
+        List<String> roleCodes = userRoles.stream()
+                .map(ur -> roleService.getById(ur.getRoleId()).getRoleCode())
+                .collect(Collectors.toList());
+
+        return LoginVO.builder()
+                .token(token)
+                .userId(user.getId())
+                .username(user.getUsername())
+                .nickname(user.getNickname())
+                .avatar(user.getAvatar())
+                .expireTime(tokenService.getTokenTimeout())
+                .roles(roleCodes)
                 .build();
     }
 

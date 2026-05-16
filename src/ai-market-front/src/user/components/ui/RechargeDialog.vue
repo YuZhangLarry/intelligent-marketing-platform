@@ -118,7 +118,7 @@ const props = withDefaults(defineProps<Props>(), {
     {
       id: 'ecny',
       label: '数字人民币',
-      icon: () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+      icon: () => h('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
         h('rect', { x: '2', y: '5', width: '20', height: '14', rx: '2' }),
         h('line', { x1: '2', y1: '10', x2: '22', y2: '10' })
       ]),

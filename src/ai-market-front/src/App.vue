@@ -1,16 +1,18 @@
 <template>
   <div id="app" :class="{ 'user-page': !isAdminRoute }">
     <template v-if="!isAdminRoute">
-      <MeteorBackground />
+      <StarBackground />
     </template>
     <router-view />
+    <Toast />
+    <ConfirmDialog />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { MeteorBackground } from '@/shared/components'
+import { StarBackground, Toast, ConfirmDialog } from '@/shared/components'
 
 const route = useRoute()
 const isAdminRoute = computed(() => route.path.startsWith('/admin'))
@@ -31,7 +33,9 @@ const isAdminRoute = computed(() => route.path.startsWith('/admin'))
 }
 
 #app.user-page {
-  background: #0a0a0a url(/background.png) center / cover no-repeat fixed;
+  background:
+    linear-gradient(180deg, rgba(10, 10, 10, 0.97) 0%, rgba(10, 10, 10, 0.94) 50%, rgba(10, 10, 10, 0.97) 100%),
+    url(/background.png) center / cover no-repeat fixed;
 }
 
 body {

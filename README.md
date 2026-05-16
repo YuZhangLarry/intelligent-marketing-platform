@@ -1,21 +1,21 @@
-该项目是一个基于 Spring Boot 的示例项目，整合了阿里巴巴的 AI 技术栈，主要演示了如何利用大模型构建一个图式智能代理（Graph Agent）来处理旅行助手相关的任务。以下为 README 的内容。
+该项目是一个基于 Spring Boot 的智能营销平台，整合了阿里巴巴的 AI 技术栈，主要演示了如何利用大模型构建一个图式智能代理（Graph Agent）来处理营销相关的任务。以下为 README 的内容。
 
 ---
 
-# Spring AI Alibaba Demo
+# Intelligent Marketing Platform
 
-本项目演示了如何使用 Spring Boot 和阿里巴巴 AI 技术构建一个图式智能代理，以处理旅行助手相关的任务。
+本项目演示了如何使用 Spring Boot 和阿里巴巴 AI 技术构建一个图式智能代理，以处理营销相关的任务。
 
 ## 项目功能
 
-- 构建了一个基于节点（Node）的图式代理（Graph Agent），可以处理旅行信息生成、信息提取、评分及建议优化等任务。
+- 构建了一个基于节点（Node）的图式代理（Graph Agent），可以处理营销内容生成、信息提取、评分及建议优化等任务。
 - 集成了大语言模型（LLM）来执行自然语言相关的处理。
 - 支持通过工具（如天气工具）扩展功能。
 
 ## 主要组件
 
-- **XhsTravelAgent**: 负责组装整个图式代理的节点并运行旅行助手流程。
-- **ContentNode**: 生成旅行相关内容。
+- **XhsTravelAgent**: 负责组装整个图式代理的节点并运行营销助手流程。
+- **ContentNode**: 生成营销相关内容。
 - **InformationExtractionNode**: 从生成内容中提取结构化信息。
 - **ScoreNode**: 对生成内容进行评分。
 - **ImprovementNode**: 根据评分进行优化建议。
@@ -57,9 +57,9 @@
 
 ## 使用示例
 
-### 测试旅行助手代理
+### 测试营销助手代理
 
-你可以使用 `XhsTravelAgent` 来运行旅行助手代理并获取旅行建议：
+你可以使用 `XhsTravelAgent` 来运行营销助手代理并获取营销建议：
 
 ```java
 @Autowired

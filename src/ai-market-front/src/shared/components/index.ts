@@ -1,3 +1,6 @@
 export { default as PermissionDemo } from './PermissionDemo.vue'
 export { default as GradientButton } from './GradientButton.vue'
 export { default as MeteorBackground } from './MeteorBackground.vue'
+export { default as StarBackground } from './StarBackground.vue'
+export { default as Toast } from './Toast.vue'
+export { default as ConfirmDialog } from './ConfirmDialog.vue'

@@ -76,6 +76,26 @@ public enum PointsSource {
     RECHARGE(10, "充值购买"),
 
     /**
+     * AI图片生成
+     */
+    AI_IMAGE_GENERATE(11, "AI图片生成"),
+
+    /**
+     * AI视频生成
+     */
+    AI_VIDEO_GENERATE(12, "AI视频生成"),
+
+    /**
+     * AI对话
+     */
+    AI_CHAT(13, "AI对话"),
+
+    /**
+     * AI营销策略
+     */
+    AI_MARKETING(14, "AI营销策略"),
+
+    /**
      * 管理员调整
      */
     ADMIN_ADJUST(999, "管理员调整");

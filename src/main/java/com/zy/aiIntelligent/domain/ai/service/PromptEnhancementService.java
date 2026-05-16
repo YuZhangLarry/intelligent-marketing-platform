@@ -1,5 +1,7 @@
 package com.zy.aiIntelligent.domain.ai.service;
 
+import com.zy.aiIntelligent.domain.ai.chain.AiRequestChain;
+import com.zy.aiIntelligent.domain.ai.chain.AiRequestContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -21,6 +23,7 @@ import org.springframework.stereotype.Service;
 public class PromptEnhancementService {
 
     private final ChatClient simpleChatClient;
+    private final AiRequestChain aiRequestChain;
 
     /**
      * 图片提示词增强系统提示词
@@ -80,6 +83,9 @@ public class PromptEnhancementService {
         if (originalPrompt == null || originalPrompt.trim().isEmpty()) {
             throw new IllegalArgumentException("原始提示词不能为空");
         }
+        aiRequestChain.execute(AiRequestContext.builder()
+                .content(originalPrompt)
+                .build());
 
         log.info("开始增强图片提示词，原始: {}", truncate(originalPrompt, 50));
 
@@ -116,6 +122,9 @@ public class PromptEnhancementService {
         if (originalPrompt == null || originalPrompt.trim().isEmpty()) {
             throw new IllegalArgumentException("原始提示词不能为空");
         }
+        aiRequestChain.execute(AiRequestContext.builder()
+                .content(originalPrompt)
+                .build());
 
         log.info("开始增强视频提示词，原始: {}", truncate(originalPrompt, 50));
 

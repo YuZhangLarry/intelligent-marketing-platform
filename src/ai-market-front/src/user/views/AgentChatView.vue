@@ -4,7 +4,6 @@
     <div class="page-bg">
       <div class="gradient-orb orb-1"></div>
       <div class="gradient-orb orb-2"></div>
-      <div class="grid-pattern"></div>
     </div>
 
     <!-- 聊天头部 -->
@@ -167,6 +166,9 @@ const infoRequest = ref<any>(null)
 // Agent状态
 const agentState = ref('')
 
+// AbortController for SSE connections
+let currentAbortController: AbortController | null = null
+
 // 快捷提示
 const quickPrompts = ref([
   '帮我为新产品制定营销策略',
@@ -192,17 +194,20 @@ const lastMessageId = computed(() => {
   return messages.value.length > 0 ? messages.value[messages.value.length - 1].id : ''
 })
 
+// 获取token
+const getToken = (): string => {
+  const userStoreStr = localStorage.getItem('ai-market-user')
+  return userStoreStr ? JSON.parse(userStoreStr).token : ''
+}
+
 // 获取Agent配置
 const loadAgentConfig = async () => {
   const type = route.query.agent as string || 'MARKETING_ASSISTANT'
   agentType.value = type
 
   try {
-    const token = localStorage.getItem('token') || ''
     const response = await fetch(`/api/ai/agent/config/${type}`, {
-      headers: {
-        'Authorization': `Bearer ${token}`
-      }
+      headers: { 'Authorization': `Bearer ${getToken()}` }
     })
 
     if (response.ok) {
@@ -210,7 +215,6 @@ const loadAgentConfig = async () => {
       if (result.code === 200 && result.data) {
         agentConfig.value = result.data
 
-        // 更新快捷提示
         if (type === 'MARKETING_ANALYST') {
           quickPrompts.value = [
             '分析当前市场趋势',
@@ -225,77 +229,24 @@ const loadAgentConfig = async () => {
   }
 }
 
-// 发送消息
-const sendMessage = async () => {
-  const content = inputMessage.value.trim()
-  if (!content || isProcessing.value) return
+// ==================== SSE流式解析（提取为公共函数） ====================
 
-  // 添加用户消息
-  const userMessage: AgentMessageType = {
-    id: Date.now().toString(),
-    role: 'user',
-    content,
-    timestamp: Date.now()
+/**
+ * 通用SSE流解析函数，executeAgent 和 handleSubmitInfo 共用
+ */
+const parseSSEStream = async (response: Response, assistantMessage: AgentMessageType) => {
+  const reader = response.body?.getReader()
+  const decoder = new TextDecoder()
+
+  if (!reader) {
+    throw new Error('无法读取响应流')
   }
-  messages.value.push(userMessage)
-  inputMessage.value = ''
 
-  await scrollToBottom()
-
-  // 执行Agent
-  await executeAgent(content)
-}
-
-// 执行Agent
-const executeAgent = async (content: string) => {
-  isProcessing.value = true
-  isThinking.value = true
-  agentState.value = '正在分析...'
-
-  // 创建助手消息
-  const assistantMessage: AgentMessageType = {
-    id: (Date.now() + 1).toString(),
-    role: 'assistant',
-    content: '',
-    timestamp: Date.now(),
-    thinkingSteps: []
-  }
-  messages.value.push(assistantMessage)
-
-  await scrollToBottom()
+  let buffer = ''
+  let accumulatedContent = ''
+  let hasReceivedContent = false
 
   try {
-    const token = localStorage.getItem('token') || ''
-    const response = await fetch('/api/ai/agent/chat/stream', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
-      },
-      body: JSON.stringify({
-        agentType: agentType.value,
-        message: content,
-        sessionId: sessionId.value || undefined,
-        showThinking: true,
-        enableTools: true
-      })
-    })
-
-    if (!response.ok) {
-      throw new Error(`请求失败: ${response.status}`)
-    }
-
-    const reader = response.body?.getReader()
-    const decoder = new TextDecoder()
-
-    if (!reader) {
-      throw new Error('无法读取响应流')
-    }
-
-    let buffer = ''
-    let accumulatedContent = ''
-    let hasReceivedContent = false
-
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
@@ -313,140 +264,215 @@ const executeAgent = async (content: string) => {
 
         try {
           const parsed = JSON.parse(data)
-          await processStreamChunk(parsed, assistantMessage, accumulatedContent, (newContent) => {
-            accumulatedContent = newContent
-          }, hasReceivedContent, (received) => {
-            hasReceivedContent = received
-          })
+          const type = parsed.type || 'content'
+
+          if (type === 'session_start') {
+            sessionId.value = parsed.sessionId
+          }
+          else if (type === 'thinking') {
+            if (parsed.thinkingSteps && parsed.thinkingSteps.length > 0) {
+              const steps = assistantMessage.thinkingSteps || []
+              const newStep = parsed.thinkingSteps[0]
+
+              if (parsed.currentStepIndex !== undefined) {
+                const index = parsed.currentStepIndex
+                for (let i = 0; i < index; i++) {
+                  if (steps[i] && steps[i].status === 'active') {
+                    steps[i].status = 'completed'
+                  }
+                }
+                if (steps[index]) {
+                  steps[index] = { ...steps[index], ...newStep, status: newStep.status || 'active' }
+                } else {
+                  steps[index] = { ...newStep, status: newStep.status || 'active' }
+                }
+                assistantMessage.thinkingSteps = steps.slice(0, index + 1)
+              } else {
+                steps.push({ ...newStep, status: newStep.status || 'active' })
+                assistantMessage.thinkingSteps = steps
+              }
+
+              agentState.value = newStep.title || newStep.description || ''
+            }
+          }
+          else if (type === 'thinking_completed') {
+            if (assistantMessage.thinkingSteps) {
+              assistantMessage.thinkingSteps = assistantMessage.thinkingSteps.map(step => ({
+                ...step,
+                status: step.status === 'active' ? 'completed' : step.status
+              }))
+            }
+            isThinking.value = false
+            agentState.value = '生成回复中...'
+          }
+          else if (type === 'info_request') {
+            isThinking.value = false
+            infoRequest.value = {
+              missingFields: parsed.missingFields || [],
+              promptMessage: parsed.promptMessage || '',
+              extractedInfo: parsed.extractedInfo || {}
+            }
+          }
+          else if (type === 'tool' && parsed.toolCalls) {
+            isThinking.value = false
+            if (!hasReceivedContent) {
+              isStreaming.value = true
+              hasReceivedContent = true
+            }
+            const existingTools = assistantMessage.toolCalls || []
+            for (const tool of parsed.toolCalls) {
+              const existingIdx = existingTools.findIndex((t: any) => t.name === tool.name)
+              if (existingIdx >= 0) {
+                existingTools[existingIdx] = {
+                  ...existingTools[existingIdx],
+                  ...tool,
+                  outputData: tool.outputData || existingTools[existingIdx].outputData
+                }
+              } else {
+                existingTools.push({
+                  name: tool.name,
+                  displayName: tool.displayName || tool.name,
+                  status: tool.status || 'completed',
+                  input: tool.input,
+                  output: tool.output,
+                  outputType: tool.outputType || 'text',
+                  outputData: tool.outputData
+                })
+              }
+            }
+            assistantMessage.toolCalls = existingTools
+          }
+          else if (type === 'content' && parsed.content) {
+            if (!hasReceivedContent) {
+              isThinking.value = false
+              isStreaming.value = true
+              hasReceivedContent = true
+            }
+            accumulatedContent += parsed.content
+            assistantMessage.content = accumulatedContent
+          }
+          else if (type === 'result' && parsed.result) {
+            const result = parsed.result
+            if (result.data) {
+              assistantMessage.metadata = result.data
+            }
+            if (result.score) {
+              assistantMessage.metadata = { ...assistantMessage.metadata, score: result.score }
+            }
+          }
+          else if (type === 'end') {
+            sessionId.value = parsed.sessionId || sessionId.value
+          }
+          else if (type === 'error') {
+            assistantMessage.content += '\n\n[错误: ' + parsed.error + ']'
+          }
+
+          await scrollToBottom()
         } catch (e) {
           console.warn('解析SSE数据失败:', e, trimmedLine)
         }
       }
     }
+  } finally {
+    reader.releaseLock()
+  }
+}
+
+// 发送消息
+const sendMessage = async () => {
+  const content = inputMessage.value.trim()
+  if (!content || isProcessing.value) return
+
+  const userMessage: AgentMessageType = {
+    id: Date.now().toString(),
+    role: 'user',
+    content,
+    timestamp: Date.now()
+  }
+  messages.value.push(userMessage)
+  inputMessage.value = ''
+
+  await scrollToBottom()
+  await executeAgent(content)
+}
+
+// 执行Agent
+const executeAgent = async (content: string) => {
+  isProcessing.value = true
+  isThinking.value = true
+  agentState.value = '正在分析...'
+
+  // 取消之前的请求
+  if (currentAbortController) {
+    currentAbortController.abort()
+  }
+  currentAbortController = new AbortController()
+
+  const assistantMessage: AgentMessageType = {
+    id: (Date.now() + 1).toString(),
+    role: 'assistant',
+    content: '',
+    timestamp: Date.now(),
+    thinkingSteps: []
+  }
+  messages.value.push(assistantMessage)
+
+  await scrollToBottom()
+
+  try {
+    const response = await fetch('/api/ai/agent/chat/stream', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${getToken()}`
+      },
+      body: JSON.stringify({
+        agentType: agentType.value,
+        message: content,
+        sessionId: sessionId.value || undefined,
+        showThinking: true,
+        enableTools: true
+      }),
+      signal: currentAbortController.signal
+    })
+
+    if (!response.ok) {
+      throw new Error(`请求失败: ${response.status}`)
+    }
+
+    await parseSSEStream(response, messages.value[messages.value.length - 1])
 
   } catch (error: any) {
+    if (error.name === 'AbortError') {
+      console.log('请求已取消')
+      return
+    }
     console.error('Agent执行失败:', error)
-    assistantMessage.content = '抱歉，发生了错误：' + (error.message || '未知错误')
+    messages.value[messages.value.length - 1].content = '抱歉，发生了错误：' + (error.message || '未知错误')
   } finally {
     isProcessing.value = false
     isThinking.value = false
     isStreaming.value = false
     agentState.value = ''
+    currentAbortController = null
     await scrollToBottom()
   }
 }
 
-// 处理流式数据块
-const processStreamChunk = async (
-  chunk: any,
-  message: AgentMessageType,
-  accumulatedContent: string,
-  setContent: (content: string) => void,
-  hasReceivedContent: boolean,
-  setHasReceivedContent: (received: boolean) => void
-) => {
-  const type = chunk.type || 'content'
-
-  if (type === 'session_start') {
-    sessionId.value = chunk.sessionId
-  }
-  else if (type === 'thinking') {
-    // 更新思考步骤
-    if (chunk.thinkingSteps && chunk.thinkingSteps.length > 0) {
-      const steps = message.thinkingSteps || []
-      const newStep = chunk.thinkingSteps[0]
-
-      if (chunk.currentStepIndex !== undefined) {
-        const index = chunk.currentStepIndex
-
-        // 将之前的所有步骤标记为完成
-        for (let i = 0; i < index; i++) {
-          if (steps[i] && steps[i].status === 'active') {
-            steps[i].status = 'completed'
-          }
-        }
-
-        // 设置当前步骤
-        if (steps[index]) {
-          // 更新现有步骤
-          steps[index] = { ...steps[index], ...newStep, status: newStep.status || 'active' }
-        } else {
-          // 添加新步骤
-          steps[index] = { ...newStep, status: newStep.status || 'active' }
-        }
-
-        // 清理之后的步骤（如果有回退）
-        message.thinkingSteps = steps.slice(0, index + 1)
-      } else {
-        // 没有索引，直接追加
-        steps.push({ ...newStep, status: newStep.status || 'active' })
-        message.thinkingSteps = steps
-      }
-
-      agentState.value = newStep.title || newStep.description || ''
-    }
-  }
-  else if (type === 'thinking_completed') {
-    // 标记所有步骤完成
-    if (message.thinkingSteps) {
-      message.thinkingSteps = message.thinkingSteps.map(step => ({
-        ...step,
-        status: step.status === 'active' ? 'completed' : step.status
-      }))
-    }
-    isThinking.value = false
-    // 自动展开思考区域，让用户看到完整步骤
-    message.thinkingExpanded = true
-    agentState.value = '生成回复中...'
-  }
-  else if (type === 'info_request') {
-    // 需要更多信息
-    isThinking.value = false
-    infoRequest.value = {
-      missingFields: chunk.missingFields || [],
-      promptMessage: chunk.promptMessage || '',
-      extractedInfo: chunk.extractedInfo || {}
-    }
-  }
-  else if (type === 'content' && chunk.content) {
-    // 内容片段
-    if (!hasReceivedContent) {
-      isThinking.value = false
-      isStreaming.value = true
-      setHasReceivedContent(true)
-    }
-
-    const newContent = accumulatedContent + chunk.content
-    setContent(newContent)
-    message.content = newContent
-  }
-  else if (type === 'result' && chunk.result) {
-    // 结构化结果
-    const result = chunk.result
-    if (result.data) {
-      message.metadata = result.data
-    }
-    if (result.score) {
-      message.metadata = { ...message.metadata, score: result.score }
-    }
-  }
-  else if (type === 'end') {
-    sessionId.value = chunk.sessionId || sessionId.value
-  }
-  else if (type === 'error') {
-    message.content += '\n\n[错误: ' + chunk.error + ']'
-  }
-
-  await scrollToBottom()
-}
-
-// 提交补充信息
+// 提交补充信息（修复：使用parseSSEStream替代response.json()）
 const handleSubmitInfo = async (info: any) => {
   if (!sessionId.value) return
 
   infoRequest.value = null
   isProcessing.value = true
   isThinking.value = true
+  agentState.value = '正在处理补充信息...'
+
+  // 取消之前的请求
+  if (currentAbortController) {
+    currentAbortController.abort()
+  }
+  currentAbortController = new AbortController()
 
   // 添加用户消息
   const userMessage: AgentMessageType = {
@@ -457,47 +483,53 @@ const handleSubmitInfo = async (info: any) => {
   }
   messages.value.push(userMessage)
 
+  // 创建助手消息
+  const assistantMessage: AgentMessageType = {
+    id: (Date.now() + 1).toString(),
+    role: 'assistant',
+    content: '',
+    timestamp: Date.now(),
+    thinkingSteps: []
+  }
+  messages.value.push(assistantMessage)
+
   await scrollToBottom()
 
   try {
-    const token = localStorage.getItem('token') || ''
     const response = await fetch(`/api/ai/agent/session/${sessionId.value}/info/stream`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
+        'Authorization': `Bearer ${getToken()}`
       },
       body: JSON.stringify({
         message: '继续处理',
         info
-      })
+      }),
+      signal: currentAbortController.signal
     })
 
     if (!response.ok) {
       throw new Error(`请求失败: ${response.status}`)
     }
 
-    // 处理流式响应... (与executeAgent类似的处理逻辑)
-    const assistantMessage: AgentMessageType = {
-      id: (Date.now() + 1).toString(),
-      role: 'assistant',
-      content: '',
-      timestamp: Date.now(),
-      thinkingSteps: []
-    }
-    messages.value.push(assistantMessage)
-
-    // TODO: 处理SSE流
-    const result = await response.json()
-    if (result.code === 200) {
-      assistantMessage.content = result.data || '信息已收到，正在继续处理...'
-    }
+    // 使用共用的SSE解析函数
+    await parseSSEStream(response, messages.value[messages.value.length - 1])
 
   } catch (error: any) {
+    if (error.name === 'AbortError') {
+      console.log('请求已取消')
+      return
+    }
     console.error('提交补充信息失败:', error)
+    messages.value[messages.value.length - 1].content = '抱歉，处理补充信息时发生错误：' + (error.message || '未知错误')
   } finally {
     isProcessing.value = false
     isThinking.value = false
+    isStreaming.value = false
+    agentState.value = ''
+    currentAbortController = null
+    await scrollToBottom()
   }
 }
 
@@ -519,7 +551,6 @@ const handleCopy = (content: string) => {
 
 // 重新生成
 const handleRegenerate = () => {
-  // 找到最后一条用户消息
   const lastUserMsg = [...messages.value].reverse().find(m => m.role === 'user')
   if (lastUserMsg) {
     messages.value = messages.value.filter(m => m.id !== lastMessageId.value)
@@ -548,7 +579,20 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  // 清理会话
+  // 取消进行中的SSE请求
+  if (currentAbortController) {
+    currentAbortController.abort()
+    currentAbortController = null
+  }
+
+  // 通知后端结束会话
+  if (sessionId.value) {
+    const token = getToken()
+    fetch(`/api/ai/agent/session/${sessionId.value}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${token}` }
+    }).catch(() => {})
+  }
 })
 </script>
 
@@ -594,18 +638,6 @@ onUnmounted(() => {
   background: linear-gradient(135deg, #8B5CF6 0%, #EC4899 100%);
   bottom: -50px;
   left: -50px;
-}
-
-.grid-pattern {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
-  background-size: 50px 50px;
 }
 
 /* 头部 */
@@ -707,9 +739,9 @@ onUnmounted(() => {
 }
 
 .messages-wrapper {
-  max-width: 800px;
+  max-width: 900px;
   margin: 0 auto;
-  padding: 24px;
+  padding: 24px 20px;
   min-height: 100%;
 }
 
@@ -742,63 +774,93 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 60px 20px;
+  justify-content: center;
+  min-height: 60vh;
+  padding: 40px 20px;
   text-align: center;
 }
 
 .welcome-icon {
-  width: 80px;
-  height: 80px;
-  background: linear-gradient(135deg, rgba(59, 130, 246, 0.2), rgba(139, 92, 246, 0.2));
-  border: 1px solid rgba(59, 130, 246, 0.3);
-  border-radius: 20px;
+  width: 120px;
+  height: 120px;
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.15), rgba(139, 92, 246, 0.15));
+  border: 2px solid rgba(59, 130, 246, 0.3);
+  border-radius: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #3B82F6;
-  margin-bottom: 24px;
+  margin-bottom: 32px;
+  box-shadow:
+    0 0 40px rgba(59, 130, 246, 0.2),
+    inset 0 0 40px rgba(59, 130, 246, 0.1);
+  animation: float 3s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
 }
 
 .welcome-title {
-  font-size: 24px;
-  font-weight: 600;
-  color: #fff;
-  margin: 0 0 8px 0;
+  font-size: 36px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #fff 0%, rgba(255, 255, 255, 0.7) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin: 0 0 16px 0;
+  letter-spacing: -0.5px;
 }
 
 .welcome-desc {
-  font-size: 14px;
-  color: #666;
-  margin: 0 0 32px 0;
-  max-width: 400px;
+  font-size: 16px;
+  color: #888;
+  margin: 0 0 48px 0;
+  max-width: 480px;
+  line-height: 1.6;
 }
 
 .quick-prompts {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 12px;
-  margin-bottom: 32px;
+  gap: 16px;
+  margin-bottom: 48px;
+  max-width: 700px;
 }
 
 .prompt-btn {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 20px;
-  background: rgba(255, 255, 255, 0.05);
+  gap: 10px;
+  padding: 16px 24px;
+  background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  color: #999;
-  font-size: 13px;
+  border-radius: 16px;
+  color: #bbb;
+  font-size: 15px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all 0.3s ease;
+  backdrop-filter: blur(10px);
 }
 
 .prompt-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(59, 130, 246, 0.3);
-  color: #3B82F6;
+  background: rgba(59, 130, 246, 0.15);
+  border-color: rgba(59, 130, 246, 0.4);
+  color: #fff;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(59, 130, 246, 0.2);
+}
+
+.prompt-btn svg {
+  flex-shrink: 0;
+  opacity: 0.6;
+  transition: opacity 0.3s;
+}
+
+.prompt-btn:hover svg {
+  opacity: 1;
 }
 
 .capabilities {
@@ -806,48 +868,59 @@ onUnmounted(() => {
 }
 
 .capabilities-title {
-  font-size: 12px;
+  font-size: 13px;
   color: #666;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
 }
 
 .capability-tags {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 12px;
 }
 
 .capability-tag {
-  padding: 6px 14px;
-  background: rgba(139, 92, 246, 0.1);
+  padding: 10px 20px;
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(59, 130, 246, 0.1));
   border: 1px solid rgba(139, 92, 246, 0.2);
-  border-radius: 20px;
-  font-size: 12px;
+  border-radius: 24px;
+  font-size: 14px;
+  font-weight: 500;
   color: #a78bfa;
+  transition: all 0.3s;
+}
+
+.capability-tag:hover {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.2), rgba(59, 130, 246, 0.2));
+  border-color: rgba(139, 92, 246, 0.4);
+  transform: scale(1.05);
 }
 
 /* 消息列表 */
 .messages-list {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 28px;
+  width: 100%;
 }
 
 .messages-spacer {
-  height: 16px;
+  height: 24px;
 }
 
 /* 底部 */
 .chat-footer {
   position: relative;
   z-index: 10;
-  background: linear-gradient(to top, rgba(10, 10, 10, 0.95) 0%, rgba(10, 10, 10, 0.8) 50%, transparent 100%);
-  padding: 16px 24px 24px;
+  background: linear-gradient(to top, rgba(10, 10, 10, 0.98) 0%, rgba(10, 10, 10, 0.85) 50%, transparent 100%);
+  padding: 16px 20px 28px;
 }
 
 .footer-content {
-  max-width: 800px;
+  max-width: 900px;
   margin: 0 auto;
 }
 

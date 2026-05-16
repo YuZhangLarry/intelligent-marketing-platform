@@ -2,14 +2,12 @@ package com.zy.aiIntelligent.domain.ai.services.node;
 
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.action.NodeAction;
-import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -19,9 +17,11 @@ import java.util.regex.Pattern;
 import static com.alibaba.cloud.ai.graph.utils.TryConsumer.log;
 
 /**
- * 营销信息提取节点（交互式）
- * 从用户输入中提取产品、公司、目标受众等营销相关信息
- * 支持人机交互，当信息不完整时引导用户补充
+ * 营销信息提取节点
+ * 从用户输入中尽可能提取营销相关信息，所有字段均为可选。
+ * - 用户提供了具体信息：调用LLM提取，缺失字段用默认值填充
+ * - 用户输入模糊/泛化：跳过LLM，全部用默认值，下游节点生成通用营销经验
+ * - 补充信息场景（isFollowUp）：直接使用已有状态，跳过LLM
  *
  * @author AI Assistant
  * @since 2026-02-22
@@ -36,7 +36,7 @@ public class MarketingInfoExtractionNode implements NodeAction {
             "你是一个专业的营销信息提取专家。" +
             "请从以下用户输入中提取营销相关的关键信息：\n\n" +
             "1. product_name：产品/服务名称\n" +
-            "2. company_name：公司名称\n" +
+            "2. company_name：公司名称（可能没有公司，独立产品也正常）\n" +
             "3. industry：所属行业\n" +
             "4. target_audience：目标受众群体\n" +
             "5. budget：营销预算（万元）\n" +
@@ -45,30 +45,16 @@ public class MarketingInfoExtractionNode implements NodeAction {
             "已提取的信息（如果有）：{existing_info}\n\n" +
             "用户输入：{query}\n\n" +
             "请结合已提取信息和新的用户输入，以严格的JSON格式返回提取结果。" +
-            "如果某个信息仍然无法确定，使用 \"\" 空字符串表示。\n\n" +
+            "如果某个信息无法确定，使用 \"\" 空字符串表示。\n\n" +
             "提取结果："
     );
 
     private static final Pattern JSON_PATTERN = Pattern.compile("^\\s*\\{.*\\}\\s*$", Pattern.DOTALL);
 
-    /**
-     * 核心必填字段（必须有明确值）
-     */
-    private static final String[] CORE_REQUIRED_FIELDS = {
-            "product_name", "company_name", "marketing_goal"
-    };
-
-    /**
-     * 可选但推荐字段
-     */
-    private static final String[] RECOMMENDED_FIELDS = {
-            "industry", "target_audience"
-    };
-
-    /**
-     * 可选字段（可以默认）
-     */
-    private static final Map<String, String> OPTIONAL_DEFAULTS = new HashMap<String, String>() {{
+    /** 所有字段及其默认值 */
+    private static final Map<String, String> FIELD_DEFAULTS = new HashMap<String, String>() {{
+        put("product_name", "通用产品");
+        put("company_name", "独立产品");
         put("industry", "通用行业");
         put("target_audience", "大众用户");
         put("budget", "10");
@@ -76,21 +62,44 @@ public class MarketingInfoExtractionNode implements NodeAction {
         put("marketing_goal", "品牌推广");
     }};
 
+    private static final List<String> ALL_FIELDS = Arrays.asList(
+            "product_name", "company_name", "industry", "target_audience",
+            "budget", "timeline", "marketing_goal"
+    );
+
     @Override
     public Map<String, Object> apply(OverAllState state) throws Exception {
         String query = (String) state.value("input").orElse("");
-        String existingInfoJson = buildExistingInfoJson(state);
         boolean isFollowUp = Boolean.TRUE.equals(state.value("is_follow_up"));
 
-        // 检查输入是否为空或过短
-        if (query == null || query.trim().length() < 2) {
-            List<String> requiredFields = new ArrayList<>();
-            requiredFields.add("product_name");
-            return buildNeedMoreInfoResponse(requiredFields,
-                    "请告诉我您想要推广的产品或服务是什么？");
+        // ===== 补充信息回填：直接用状态中的值，跳过LLM =====
+        if (isFollowUp) {
+            Map<String, Object> info = buildExistingInfoMap(state);
+            fillDefaults(info);
+            log.info("补充信息回填，跳过LLM，产品: {}, 公司: {}",
+                    info.get("product_name"), info.get("company_name"));
+            return buildProceedResponse(info, query);
         }
 
-        // 构建提示词
+        // ===== 首次请求 =====
+
+        // 输入为空或过短 → 全部默认值，生成通用营销经验
+        if (query == null || query.trim().length() < 2) {
+            log.info("输入为空，使用全部默认值生成通用营销经验");
+            Map<String, Object> info = new HashMap<>(FIELD_DEFAULTS);
+            return buildProceedResponse(info, query);
+        }
+
+        // 模糊泛化请求 → 跳过LLM，全部默认值
+        if (isVagueRequest(query)) {
+            log.info("模糊请求，跳过LLM，使用默认值: {}", query);
+            Map<String, Object> info = new HashMap<>(FIELD_DEFAULTS);
+            info.put("original_query", query);
+            return buildProceedResponse(info, query);
+        }
+
+        // 有具体内容 → 调LLM提取
+        String existingInfoJson = buildExistingInfoJson(state);
         Map<String, Object> promptVars = new HashMap<>();
         promptVars.put("query", query);
         promptVars.put("existing_info", existingInfoJson.isEmpty() ? "无" : existingInfoJson);
@@ -101,85 +110,107 @@ public class MarketingInfoExtractionNode implements NodeAction {
 
         Map<String, Object> extractedInfo = parseExtractionResult(extractionResult);
 
-        // 检查核心必填字段
-        List<String> missingCoreFields = checkMissingFields(extractedInfo, CORE_REQUIRED_FIELDS);
+        // 缺失字段用默认值填充，不再询问
+        fillDefaults(extractedInfo);
 
-        if (!missingCoreFields.isEmpty()) {
-            // 核心信息缺失，需要用户补充
-            String promptMessage = buildInteractivePrompt(extractedInfo, missingCoreFields);
-            return buildNeedMoreInfoResponse(extractedInfo, missingCoreFields, promptMessage);
-        }
+        log.info("信息提取完成，产品: {}, 公司: {}",
+                extractedInfo.get("product_name"), extractedInfo.get("company_name"));
+        return buildProceedResponse(extractedInfo, query);
+    }
 
-        // 核心字段都有了，检查推荐字段
-        List<String> missingRecommendedFields = checkMissingFields(extractedInfo, RECOMMENDED_FIELDS);
+    // ==================== 核心辅助方法 ====================
 
-        if (!missingRecommendedFields.isEmpty()) {
-            // 推荐信息缺失，继续询问
-            String promptMessage = buildInteractivePrompt(extractedInfo, missingRecommendedFields);
-            return buildNeedMoreInfoResponse(extractedInfo, missingRecommendedFields, promptMessage);
-        }
-
-        // 验证通过，填充可选字段的默认值，返回完整信息
-        fillOptionalDefaults(extractedInfo);
-
+    /**
+     * 构建"继续执行"响应，始终通过验证
+     */
+    private Map<String, Object> buildProceedResponse(Map<String, Object> info, String query) {
         Map<String, Object> resultMap = new HashMap<>();
         resultMap.put("validation_passed", true);
         resultMap.put("flow_status", "proceed");
-        resultMap.putAll(extractedInfo);
-        resultMap.put("original_query", query);
-
-        log.info("信息提取成功，产品: {}, 公司: {}", extractedInfo.get("product_name"), extractedInfo.get("company_name"));
+        resultMap.putAll(info);
+        resultMap.put("original_query", query != null ? query : "");
         return resultMap;
     }
 
     /**
-     * 构建已有信息的JSON字符串
+     * 填充缺失字段的默认值
+     */
+    private void fillDefaults(Map<String, Object> info) {
+        for (Map.Entry<String, String> entry : FIELD_DEFAULTS.entrySet()) {
+            String key = entry.getKey();
+            Object value = info.get(key);
+            if (value == null || value.toString().trim().isEmpty()) {
+                info.put(key, entry.getValue());
+            }
+        }
+    }
+
+    /**
+     * 判断是否为模糊泛化请求
+     */
+    private boolean isVagueRequest(String query) {
+        String q = query.trim();
+        if (q.length() > 60) return false;
+
+        String[] vaguePatterns = {
+            "帮我", "帮忙", "制定", "营销策略", "营销方案", "推广方案",
+            "怎么营销", "如何推广", "新产品", "做营销", "做推广",
+            "策略分析", "市场分析", "方案设计", "想要", "需要",
+            "通用", "一般", "普通", "营销建议", "推广建议"
+        };
+        int matchCount = 0;
+        for (String pattern : vaguePatterns) {
+            if (q.contains(pattern)) matchCount++;
+        }
+        return matchCount >= 2;
+    }
+
+    /**
+     * 从状态中构建已有信息Map
+     */
+    private Map<String, Object> buildExistingInfoMap(OverAllState state) {
+        Map<String, Object> info = new HashMap<>();
+        for (String field : ALL_FIELDS) {
+            Object value = state.value(field).orElse(null);
+            if (value != null && !value.toString().trim().isEmpty()) {
+                info.put(field, value);
+            }
+        }
+        return info;
+    }
+
+    /**
+     * 构建已有信息的JSON字符串（给LLM作上下文）
      */
     private String buildExistingInfoJson(OverAllState state) {
         StringBuilder sb = new StringBuilder();
         sb.append("{");
 
-        List<String> fields = Arrays.asList("product_name", "company_name", "industry", "target_audience", "budget", "timeline", "marketing_goal");
         boolean first = true;
-        for (String field : fields) {
+        for (String field : ALL_FIELDS) {
             Object valueObj = state.value(field).orElse(null);
-            if (valueObj == null) {
-                continue;
-            }
+            if (valueObj == null) continue;
 
             String valueStr = valueObj.toString();
-            // 跳过空值和默认值
-            if (valueStr.isEmpty() || isDefaultValue(valueStr, field)) {
-                continue;
-            }
+            if (valueStr.isEmpty()) continue;
 
-            // budget是数字类型，不添加引号
             if ("budget".equals(field) && valueObj instanceof Number) {
-                if (!first) {
-                    sb.append(", ");
-                }
+                if (!first) sb.append(", ");
                 sb.append("\"").append(field).append("\": ").append(valueObj);
                 first = false;
             } else {
-                if (!first) {
-                    sb.append(", ");
-                }
+                if (!first) sb.append(", ");
                 sb.append("\"").append(field).append("\": \"").append(escapeJson(valueStr)).append("\"");
                 first = false;
             }
         }
 
         sb.append("}");
-        return sb.length() > 2 ? sb.toString() : "{}";
+        return sb.length() > 2 ? sb.toString() : "";
     }
 
-    /**
-     * 转义JSON字符串中的特殊字符
-     */
     private String escapeJson(String value) {
-        if (value == null) {
-            return "";
-        }
+        if (value == null) return "";
         return value.replace("\\", "\\\\")
                    .replace("\"", "\\\"")
                    .replace("\n", "\\n")
@@ -187,154 +218,20 @@ public class MarketingInfoExtractionNode implements NodeAction {
                    .replace("\t", "\\t");
     }
 
-    /**
-     * 检查是否是默认值
-     */
-    private boolean isDefaultValue(String value, String field) {
-        if (value == null) {
-            return false;
-        }
-        return value.equals("未指定产品") || value.equals("未指定公司") ||
-                value.equals("大众用户") || value.equals("通用");
-    }
-
-    /**
-     * 检查指定字段是否缺失
-     */
-    private List<String> checkMissingFields(Map<String, Object> extractedInfo, String[] fieldsToCheck) {
-        List<String> missing = new ArrayList<>();
-        for (String field : fieldsToCheck) {
-            Object value = extractedInfo.get(field);
-            if (value == null || value.toString().trim().isEmpty() ||
-                isDefaultValue(value.toString(), field)) {
-                missing.add(field);
-            }
-        }
-        return missing;
-    }
-
-    /**
-     * 构建交互式提示
-     */
-    private String buildInteractivePrompt(Map<String, Object> extractedInfo, List<String> missingFields) {
-        StringBuilder prompt = new StringBuilder();
-
-        // 获取字段的中文描述
-        String productName = getStringValue(extractedInfo, "product_name");
-        String companyName = getStringValue(extractedInfo, "company_name");
-
-        // 确认已获取的信息
-        if (!productName.isEmpty() && !companyName.isEmpty()) {
-            prompt.append("收到，您推广的是「").append(productName)
-                  .append("」（来自").append(companyName).append("）。\n\n");
-        } else if (!productName.isEmpty()) {
-            prompt.append("收到，您想要推广「").append(productName).append("」。\n\n");
-        }
-
-        // 一次性列出所有缺失信息
-        prompt.append("为了更好地制定营销策略，请提供以下信息：\n");
-
-        for (String field : missingFields) {
-            prompt.append("- ").append(getFieldDisplayName(field)).append("：");
-            prompt.append(getFieldExample(field)).append("\n");
-        }
-
-        prompt.append("\n您可以用一段话描述，我会帮您提取。");
-
-        return prompt.toString();
-    }
-
-    /**
-     * 获取字段示例
-     */
-    private String getFieldExample(String field) {
-        return switch (field) {
-            case "product_name" -> "（如：AI聊天机器人）";
-            case "company_name" -> "（如：某某科技有限公司）";
-            case "marketing_goal" -> "（如：品牌推广、用户增长、销售转化）";
-            case "industry" -> "（如：互联网、电商、教育、医疗）";
-            case "target_audience" -> "（如：年轻白领、宝妈群体、大学生）";
-            case "budget" -> "（如：10万、50万）";
-            case "timeline" -> "（如：1个月、3个月、半年）";
-            default -> "";
-        };
-    }
-
-    /**
-     * 安全获取字符串值
-     */
-    private String getStringValue(Map<String, Object> map, String key) {
-        Object value = map.get(key);
-        if (value == null) {
-            return "";
-        }
-        String str = value.toString();
-        return isDefaultValue(str, key) ? "" : str;
-    }
-
-    /**
-     * 构建需要更多信息响应
-     */
-    private Map<String, Object> buildNeedMoreInfoResponse(List<String> missingFields, String promptMessage) {
-        Map<String, Object> result = new HashMap<>();
-        result.put("validation_passed", false);
-        result.put("flow_status", "need_more_info");
-        result.put("need_more_info", true);
-        result.put("prompt_message", promptMessage);
-        result.put("missing_fields", missingFields);
-        return result;
-    }
-
-    /**
-     * 构建需要更多信息响应（带已提取信息）
-     */
-    private Map<String, Object> buildNeedMoreInfoResponse(Map<String, Object> extractedInfo,
-                                                          List<String> missingFields, String promptMessage) {
-        Map<String, Object> result = new HashMap<>();
-        result.put("validation_passed", false);
-        result.put("flow_status", "need_more_info");
-        result.put("need_more_info", true);
-        result.put("prompt_message", promptMessage);
-        result.put("missing_fields", missingFields);
-        result.put("extracted_info", extractedInfo); // 保存已提取的信息
-        return result;
-    }
-
-    /**
-     * 填充可选字段的默认值
-     */
-    private void fillOptionalDefaults(Map<String, Object> extractedInfo) {
-        for (Map.Entry<String, String> entry : OPTIONAL_DEFAULTS.entrySet()) {
-            String key = entry.getKey();
-            if (!extractedInfo.containsKey(key) ||
-                extractedInfo.get(key) == null ||
-                extractedInfo.get(key).toString().trim().isEmpty()) {
-                extractedInfo.put(key, entry.getValue());
-            }
-        }
-    }
-
-    /**
-     * 获取字段中文名称
-     */
-    private String getFieldDisplayName(String fieldName) {
-        return switch (fieldName) {
-            case "product_name" -> "产品名称";
-            case "company_name" -> "公司名称";
-            case "target_audience" -> "目标受众";
-            case "industry" -> "所属行业";
-            case "budget" -> "营销预算";
-            case "timeline" -> "营销时间";
-            case "marketing_goal" -> "营销目标";
-            default -> fieldName;
-        };
-    }
+    // ==================== JSON解析 ====================
 
     private Map<String, Object> parseExtractionResult(String jsonString) {
         Map<String, Object> result = new HashMap<>();
-
         try {
             String cleanJson = jsonString.trim();
+            // 尝试去掉 markdown 代码块包裹
+            if (cleanJson.startsWith("```")) {
+                int start = cleanJson.indexOf('{');
+                int end = cleanJson.lastIndexOf('}');
+                if (start >= 0 && end > start) {
+                    cleanJson = cleanJson.substring(start, end + 1);
+                }
+            }
 
             if (JSON_PATTERN.matcher(cleanJson).matches()) {
                 result.put("product_name", extractJsonValue(cleanJson, "product_name"));
@@ -345,57 +242,36 @@ public class MarketingInfoExtractionNode implements NodeAction {
                 String budgetStr = extractJsonValue(cleanJson, "budget");
                 try {
                     result.put("budget", budgetStr != null && !budgetStr.isEmpty()
-                            ? Double.parseDouble(budgetStr) : 10.0);
+                            ? Double.parseDouble(budgetStr.replaceAll("[^0-9.]", "")) : null);
                 } catch (NumberFormatException e) {
-                    result.put("budget", 10.0);
+                    result.put("budget", null);
                 }
 
                 result.put("timeline", extractJsonValue(cleanJson, "timeline"));
                 result.put("marketing_goal", extractJsonValue(cleanJson, "marketing_goal"));
-            } else {
-                // 非JSON格式，尝试简单提取
-                setDefaults(result);
             }
         } catch (Exception e) {
-            setDefaults(result);
+            log.info("JSON解析失败，将使用默认值: {}", e.getMessage());
         }
-
         return result;
-    }
-
-    private void setDefaults(Map<String, Object> result) {
-        result.put("product_name", "");
-        result.put("company_name", "");
-        result.put("industry", "");
-        result.put("target_audience", "");
-        result.put("budget", 10.0);
-        result.put("timeline", "");
-        result.put("marketing_goal", "");
     }
 
     private String extractJsonValue(String json, String key) {
         String searchKey = "\"" + key + "\":";
         int startIndex = json.indexOf(searchKey);
-        if (startIndex == -1) {
-            return null;
-        }
+        if (startIndex == -1) return null;
 
         startIndex += searchKey.length();
         while (startIndex < json.length() && Character.isWhitespace(json.charAt(startIndex))) {
             startIndex++;
         }
-
-        if (startIndex >= json.length()) {
-            return null;
-        }
+        if (startIndex >= json.length()) return null;
 
         char firstChar = json.charAt(startIndex);
         if (firstChar == '"') {
             startIndex++;
             int endIndex = findJsonStringEnd(json, startIndex);
-            if (endIndex == -1) {
-                return null;
-            }
+            if (endIndex == -1) return null;
             return json.substring(startIndex, endIndex).replace("\\\"", "\"");
         } else if (Character.isDigit(firstChar) || firstChar == '-') {
             int endIndex = startIndex;
@@ -405,13 +281,9 @@ public class MarketingInfoExtractionNode implements NodeAction {
             }
             return json.substring(startIndex, endIndex);
         }
-
         return null;
     }
 
-    /**
-     * 查找JSON字符串的结束位置
-     */
     private int findJsonStringEnd(String json, int start) {
         int i = start;
         while (i < json.length()) {
@@ -420,9 +292,7 @@ public class MarketingInfoExtractionNode implements NodeAction {
                 i += 2;
                 continue;
             }
-            if (c == '"') {
-                return i;
-            }
+            if (c == '"') return i;
             i++;
         }
         return -1;

@@ -8,6 +8,7 @@ import com.zy.aiIntelligent.shared.result.Result;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import cn.dev33.satoken.annotation.SaCheckRole;
 import jakarta.validation.Valid;
 import java.util.List;
 
@@ -18,7 +19,8 @@ import java.util.List;
  * @since 2026-03-30
  */
 @RestController
-@RequestMapping("/admin/api/config")
+@RequestMapping("/api/admin/config")
+@SaCheckRole("ROLE_ADMIN")
 @RequiredArgsConstructor
 public class AdminSystemConfigController {
 

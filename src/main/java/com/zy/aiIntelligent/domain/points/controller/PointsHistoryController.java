@@ -13,6 +13,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -48,8 +50,11 @@ public class PointsHistoryController {
         List<PointsHistory> records = pointsService.getUserHistory(userId, page, size);
         Long total = pointsService.getUserHistoryCount(userId);
 
+        Set<Long> userIds = records.stream().map(PointsHistory::getUserId).collect(Collectors.toSet());
+        Map<Long, String> usernameMap = pointsService.getUsernameMap(userIds);
+
         List<PointsHistoryVO> voList = records.stream()
-                .map(this::convertToVO)
+                .map(h -> convertToVO(h, usernameMap))
                 .collect(Collectors.toList());
 
         return Result.success(new PageResult<>(voList, total, page, size));
@@ -61,13 +66,14 @@ public class PointsHistoryController {
      * @param history 积分记录实体
      * @return 积分记录VO
      */
-    private PointsHistoryVO convertToVO(PointsHistory history) {
+    private PointsHistoryVO convertToVO(PointsHistory history, Map<Long, String> usernameMap) {
         PointsType typeEnum = history.getTypeEnum();
         PointsSource sourceEnum = history.getSourceEnum();
 
         return PointsHistoryVO.builder()
                 .id(history.getId())
                 .userId(history.getUserId())
+                .username(usernameMap.getOrDefault(history.getUserId(), String.valueOf(history.getUserId())))
                 .type(history.getType())
                 .typeDesc(typeEnum != null ? typeEnum.getDescription() : "")
                 .source(history.getSource())

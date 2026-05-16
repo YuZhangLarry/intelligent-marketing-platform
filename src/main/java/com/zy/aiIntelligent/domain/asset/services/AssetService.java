@@ -9,8 +9,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * AI资产服务
@@ -124,6 +127,56 @@ public class AssetService {
         }
         assetMapper.deleteById(id);
         log.info("删除资产，id: {}, userId: {}", id, userId);
+    }
+
+    /**
+     * 分页查询所有资产（管理端，无userId限制）
+     */
+    public Page<Asset> pageAllAssets(int page, int size, String keyword, Integer type, Long userId) {
+        LambdaQueryWrapper<Asset> wrapper = new LambdaQueryWrapper<>();
+        if (StringUtils.hasText(keyword)) {
+            wrapper.like(Asset::getTitle, keyword);
+        }
+        if (type != null) {
+            wrapper.eq(Asset::getType, type);
+        }
+        if (userId != null) {
+            wrapper.eq(Asset::getUserId, userId);
+        }
+        wrapper.orderByDesc(Asset::getCreatedAt);
+        return assetMapper.selectPage(new Page<>(page, size), wrapper);
+    }
+
+    /**
+     * 全局资产统计
+     */
+    public Map<String, Long> getAllAssetStats() {
+        Map<String, Long> stats = new HashMap<>();
+        stats.put("total", assetMapper.selectCount(new LambdaQueryWrapper<>()));
+        stats.put("image", assetMapper.selectCount(new LambdaQueryWrapper<Asset>().eq(Asset::getType, 2)));
+        stats.put("video", assetMapper.selectCount(new LambdaQueryWrapper<Asset>().eq(Asset::getType, 3)));
+        return stats;
+    }
+
+    /**
+     * 管理员删除资产（无权限校验）
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void adminDeleteAsset(Long id) {
+        assetMapper.deleteById(id);
+        log.info("管理员删除资产，id: {}", id);
+    }
+
+    /**
+     * 管理员批量删除资产
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void adminBatchDeleteAssets(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
+        assetMapper.deleteBatchIds(ids);
+        log.info("管理员批量删除资产，count: {}", ids.size());
     }
 
     /**

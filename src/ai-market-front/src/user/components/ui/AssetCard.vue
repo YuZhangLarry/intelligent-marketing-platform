@@ -11,18 +11,8 @@
       </div>
     </div>
 
-    <!-- 文案预览 -->
-    <div v-if="type === 'text'" class="asset-card__preview text-preview">
-      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-        <polyline points="14 2 14 8 20 8"/>
-        <line x1="16" y1="13" x2="8" y2="13"/>
-        <line x1="16" y1="17" x2="8" y2="17"/>
-      </svg>
-    </div>
-
     <!-- 图片预览 -->
-    <div v-else-if="type === 'image'" class="asset-card__preview image-preview" :style="{ background: asset.preview }" @click.stop="openPreview">
+    <div v-if="type === 'image'" class="asset-card__preview image-preview" :style="{ background: asset.preview }" @click.stop="openPreview">
       <img v-if="asset.url" :src="asset.url" :alt="asset.title" class="preview-image" />
       <svg v-else width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
         <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
@@ -32,7 +22,17 @@
     </div>
 
     <!-- 视频预览 -->
-    <div v-else-if="type === 'video'" class="asset-card__preview video-preview" :style="{ background: asset.preview }">
+    <div v-else-if="type === 'video'" class="asset-card__preview video-preview" @click.stop="openVideoView">
+      <!-- 封面图 -->
+      <img v-if="asset.thumbnailUrl" :src="asset.thumbnailUrl" class="preview-image" alt="视频封面" />
+      <!-- 无封面时显示占位图 -->
+      <svg v-else width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect>
+        <line x1="7" y1="2" x2="7" y2="22"></line>
+        <line x1="17" y1="2" x2="17" y2="22"></line>
+        <polygon points="10 9 10 15 14 12"></polygon>
+      </svg>
+      <!-- 播放按钮覆盖层 -->
       <div class="video-overlay">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor">
           <polygon points="5 3 19 12 5 21 5 3"/>
@@ -43,7 +43,6 @@
 
     <div class="asset-card__info">
       <h3 class="asset-card__title">{{ asset.title }}</h3>
-      <p v-if="type === 'text'" class="asset-card__preview-text">{{ asset.content?.substring(0, 50) }}...</p>
       <p class="asset-card__meta">
         <span v-if="asset.size">{{ asset.size }}</span>
         <template v-if="asset.size && asset.date"> · </template>
@@ -70,6 +69,10 @@
 </template>
 
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
+
+const router = useRouter()
+
 export interface AssetData {
   id: number | string
   title: string
@@ -79,10 +82,11 @@ export interface AssetData {
   date: string
   preview?: string
   url?: string
+  thumbnailUrl?: string
 }
 
 interface Props {
-  type: 'text' | 'image' | 'video'
+  type: 'image' | 'video'
   asset: AssetData
   selected?: boolean
 }
@@ -104,6 +108,12 @@ const handleClick = () => {
 const openPreview = () => {
   if (props.asset.url) {
     emit('preview', props.asset.url)
+  }
+}
+
+const openVideoView = () => {
+  if (props.asset.id) {
+    router.push(`/assets/video/${props.asset.id}`)
   }
 }
 </script>
@@ -168,11 +178,6 @@ const openPreview = () => {
   flex-shrink: 0;
 }
 
-.text-preview {
-  background: rgba(255, 255, 255, 0.05);
-  color: #666;
-}
-
 .image-preview {
   color: rgba(255, 255, 255, 0.5);
   overflow: hidden;
@@ -193,6 +198,15 @@ const openPreview = () => {
 .video-preview {
   position: relative;
   color: rgba(255, 255, 255, 0.5);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.video-preview .preview-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 12px;
 }
 
 .video-overlay {
@@ -228,16 +242,6 @@ const openPreview = () => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.asset-card__preview-text {
-  font-size: 12px;
-  color: #999;
-  margin-bottom: 6px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .asset-card__meta {

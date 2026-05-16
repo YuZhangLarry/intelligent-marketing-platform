@@ -51,6 +51,21 @@ public class AssetVO {
     private String url;
 
     /**
+     * 缩略图URL
+     */
+    private String thumbnailUrl;
+
+    /**
+     * 文件大小（字节）
+     */
+    private Long fileSize;
+
+    /**
+     * 时长（视频，秒）
+     */
+    private Integer duration;
+
+    /**
      * 宽度（图片/视频）
      */
     private Integer width;
@@ -64,6 +79,16 @@ public class AssetVO {
      * 使用的模型
      */
     private String model;
+
+    /**
+     * 用户名
+     */
+    private String username;
+
+    /**
+     * 昵称
+     */
+    private String nickname;
 
     /**
      * 创建时间

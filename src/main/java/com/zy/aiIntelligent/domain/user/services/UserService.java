@@ -8,6 +8,7 @@ import com.zy.aiIntelligent.domain.user.entities.UserRole;
 import com.zy.aiIntelligent.domain.user.enums.UserStatus;
 import com.zy.aiIntelligent.domain.user.mapper.UserMapper;
 import com.zy.aiIntelligent.domain.user.mapper.UserRoleMapper;
+import com.zy.aiIntelligent.domain.user.vo.AdminLoginCmd;
 import com.zy.aiIntelligent.domain.user.vo.UserLoginCmd;
 import com.zy.aiIntelligent.domain.user.vo.UserRegisterCmd;
 import com.zy.aiIntelligent.domain.user.vo.UserVO;
@@ -118,15 +119,29 @@ public class UserService {
      * @return 用户信息
      */
     public User login(UserLoginCmd cmd) {
-        log.info("用户登录，username: {}", cmd.getUsername());
+        String loginType = StringUtils.hasText(cmd.getLoginType()) ? cmd.getLoginType().toUpperCase() : "PASSWORD";
+        log.info("用户登录，phone: {}, loginType: {}", cmd.getPhone(), loginType);
 
-        // 查询用户
-        User user = getByUsername(cmd.getUsername())
-                .orElseThrow(() -> new IllegalArgumentException("用户名不存在，请检查后重试"));
+        // 按手机号查询用户
+        User user = getByPhone(cmd.getPhone())
+                .orElseThrow(() -> new IllegalArgumentException("手机号未注册，请检查后重试"));
 
-        // 验证密码
-        if (!passwordEncoder.matches(cmd.getPassword(), user.getPassword())) {
-            throw new IllegalArgumentException("密码错误，请检查后重试");
+        if ("SMS".equals(loginType)) {
+            // 短信验证码登录：验证验证码
+            if (!StringUtils.hasText(cmd.getCode())) {
+                throw new IllegalArgumentException("验证码不能为空");
+            }
+            if (!smsService.verifyCode(cmd.getPhone(), cmd.getCode())) {
+                throw new IllegalArgumentException("验证码错误或已过期");
+            }
+        } else {
+            // 密码登录：验证密码
+            if (!StringUtils.hasText(cmd.getPassword())) {
+                throw new IllegalArgumentException("密码不能为空");
+            }
+            if (!passwordEncoder.matches(cmd.getPassword(), user.getPassword())) {
+                throw new IllegalArgumentException("密码错误，请检查后重试");
+            }
         }
 
         // 检查用户状态
@@ -136,6 +151,28 @@ public class UserService {
         }
 
         log.info("用户登录成功，userId: {}", user.getId());
+        return user;
+    }
+
+    /**
+     * 管理员登录（按用户名 + 密码）
+     */
+    public User adminLogin(AdminLoginCmd cmd) {
+        log.info("管理员登录，username: {}", cmd.getUsername());
+
+        User user = getByUsername(cmd.getUsername())
+                .orElseThrow(() -> new IllegalArgumentException("用户名或密码错误"));
+
+        if (!passwordEncoder.matches(cmd.getPassword(), user.getPassword())) {
+            throw new IllegalArgumentException("用户名或密码错误");
+        }
+
+        if (!UserStatus.NORMAL.getCode().equals(user.getStatus())) {
+            UserStatus status = UserStatus.fromCode(user.getStatus());
+            throw new IllegalArgumentException("账户已被" + (status != null ? status.getDescription() : "禁用"));
+        }
+
+        log.info("管理员登录成功，userId: {}", user.getId());
         return user;
     }
 
@@ -162,6 +199,18 @@ public class UserService {
     public Optional<User> getByUsername(String username) {
         return Optional.ofNullable(userMapper.selectOne(
                 new LambdaQueryWrapper<User>().eq(User::getUsername, username)
+        ));
+    }
+
+    /**
+     * 根据手机号查询用户
+     *
+     * @param phone 手机号
+     * @return 用户信息
+     */
+    public Optional<User> getByPhone(String phone) {
+        return Optional.ofNullable(userMapper.selectOne(
+                new LambdaQueryWrapper<User>().eq(User::getPhone, phone)
         ));
     }
 
@@ -223,13 +272,18 @@ public class UserService {
      * @param keyword  搜索关键词
      * @return 用户分页数据
      */
-    public IPage<User> page(int page, int size, String keyword) {
+    public IPage<User> page(int page, int size, String keyword, Long roleId) {
         LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<>();
         if (StringUtils.hasText(keyword)) {
-            wrapper.like(User::getUsername, keyword)
+            wrapper.and(w -> w
+                    .like(User::getUsername, keyword)
                     .or().like(User::getNickname, keyword)
                     .or().like(User::getEmail, keyword)
-                    .or().like(User::getPhone, keyword);
+                    .or().like(User::getPhone, keyword));
+        }
+        // 按角色筛选
+        if (roleId != null && roleId > 0) {
+            wrapper.inSql(User::getId, "SELECT user_id FROM user_role WHERE role_id = " + roleId);
         }
         // MyBatis Plus的Page是从第1页开始，前端传入的是从0开始，需要+1
         return userMapper.selectPage(new Page<>(page + 1, size), wrapper);

@@ -212,21 +212,12 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
+import { adminBotApi } from '@/shared/api'
+import type { AdminBotData } from '@/shared/api'
+import { useToast } from '@/shared/composables/useToast'
 
-// 类型定义
-interface ChatBot {
-  id: number
-  botId: string
-  name: string
-  description?: string
-  iconBg?: string
-  systemPrompt?: string
-  functionType: string
-  modeType: string
-  status: number
-  sortOrder: number
-  createdAt?: string
-}
+// 类型别名
+type ChatBot = AdminBotData
 
 // 状态
 const bots = ref<ChatBot[]>([])
@@ -236,6 +227,8 @@ const searchKeyword = ref('')
 const currentPage = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
+
+const toast = useToast()
 
 // 对话框状态
 const showCreateDialog = ref(false)
@@ -274,33 +267,19 @@ const isEditMode = computed(() => showEditDialog.value && editTarget.value !== n
 
 const totalPages = computed(() => Math.ceil(total.value / pageSize.value))
 
-// 获取token
-const getToken = () => {
-  return localStorage.getItem('ai-market-user-token') || ''
-}
-
-// 加载bot列表
+// 加载bot列表（真实API）
 const loadBots = async () => {
   loading.value = true
   try {
-    const params = new URLSearchParams({
-      page: currentPage.value.toString(),
-      size: pageSize.value.toString()
+    const res = await adminBotApi.getPage({
+      page: currentPage.value,
+      size: pageSize.value,
+      keyword: searchKeyword.value || undefined
     })
-    if (searchKeyword.value) {
-      params.append('keyword', searchKeyword.value)
-    }
-
-    const response = await fetch(`/api/admin/bot/page?${params}`, {
-      headers: {
-        'Authorization': `Bearer ${getToken()}`
-      }
-    })
-
-    const result = await response.json()
-    if (result.code === 200 && result.data) {
-      bots.value = result.data.records || []
-      total.value = result.data.total || 0
+    const data = res.data
+    if (data) {
+      bots.value = data.records || []
+      total.value = data.total || 0
     }
   } catch (error) {
     console.error('加载机器人列表失败:', error)
@@ -310,7 +289,7 @@ const loadBots = async () => {
 }
 
 // 搜索
-let searchTimer: number | null = null
+let searchTimer: ReturnType<typeof setTimeout> | null = null
 const handleSearch = () => {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
@@ -332,30 +311,24 @@ const handleEdit = (bot: ChatBot) => {
   editTarget.value = bot
   Object.assign(formData, {
     name: bot.name,
-    botId: bot.botId,
+    botId: bot.botId || '',
     description: bot.description || '',
-    iconBg: bot.iconBg || '',
+    iconBg: '',
     systemPrompt: bot.systemPrompt || '',
     functionType: bot.functionType,
     modeType: bot.modeType,
     status: bot.status,
-    sortOrder: bot.sortOrder
+    sortOrder: bot.sortOrder ?? 0
   })
   showEditDialog.value = true
 }
 
-// 切换状态
+// 切换状态（真实API）
 const handleToggleStatus = async (bot: ChatBot) => {
+  if (!bot.id) return
   try {
-    const response = await fetch(`/api/admin/bot/${bot.id}/toggle-status`, {
-      method: 'PUT',
-      headers: {
-        'Authorization': `Bearer ${getToken()}`
-      }
-    })
-    if (response.ok) {
-      await loadBots()
-    }
+    await adminBotApi.toggleStatus(bot.id)
+    await loadBots()
   } catch (error) {
     console.error('切换状态失败:', error)
   }
@@ -368,20 +341,14 @@ const handleDelete = (bot: ChatBot) => {
 }
 
 const confirmDelete = async () => {
-  if (!deleteTarget.value) return
+  if (!deleteTarget.value?.id) return
 
   submitting.value = true
   try {
-    const response = await fetch(`/api/admin/bot/${deleteTarget.value.id}`, {
-      method: 'DELETE',
-      headers: {
-        'Authorization': `Bearer ${getToken()}`
-      }
-    })
-    if (response.ok) {
-      showDeleteDialog.value = false
-      await loadBots()
-    }
+    await adminBotApi.delete(deleteTarget.value.id)
+    showDeleteDialog.value = false
+    deleteTarget.value = null
+    await loadBots()
   } catch (error) {
     console.error('删除失败:', error)
   } finally {
@@ -412,38 +379,43 @@ const resetForm = () => {
   })
 }
 
-// 提交表单
+// 提交表单（真实API）
 const handleSubmit = async () => {
   if (!formData.name.trim()) {
-    alert('请输入机器人名称')
+    toast.warning('请输入机器人名称')
     return
   }
 
   submitting.value = true
   try {
-    const url = isEditMode.value
-      ? `/api/admin/bot/${editTarget.value!.id}`
-      : '/api/admin/bot'
-
-    const response = await fetch(url, {
-      method: isEditMode.value ? 'PUT' : 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${getToken()}`
-      },
-      body: JSON.stringify(formData)
-    })
-
-    const result = await response.json()
-    if (result.code === 200) {
-      closeDialog()
-      await loadBots()
+    if (isEditMode.value && editTarget.value?.id) {
+      await adminBotApi.update(editTarget.value.id, {
+        name: formData.name,
+        description: formData.description,
+        systemPrompt: formData.systemPrompt,
+        functionType: formData.functionType,
+        modeType: formData.modeType,
+        status: formData.status,
+        sortOrder: formData.sortOrder
+      })
     } else {
-      alert(result.message || '操作失败')
+      await adminBotApi.create({
+        botId: formData.botId || undefined,
+        name: formData.name,
+        description: formData.description,
+        systemPrompt: formData.systemPrompt,
+        functionType: formData.functionType,
+        modeType: formData.modeType,
+        status: formData.status,
+        sortOrder: formData.sortOrder
+      })
     }
+
+    closeDialog()
+    await loadBots()
   } catch (error) {
     console.error('提交失败:', error)
-    alert('操作失败，请稍后重试')
+    toast.error('操作失败，请稍后重试')
   } finally {
     submitting.value = false
   }

@@ -84,7 +84,7 @@
             class="prompt-input"
             :placeholder="mode === 'image' ? '描述视频的运动和变化' : '详细描述你想要生成的视频内容'"
             :disabled="isGenerating || enhancing"
-            rows="4"
+            rows="8"
             maxlength="2000"
           ></textarea>
         </div>
@@ -209,36 +209,46 @@
 
         <!-- 生成中状态 -->
         <div v-if="isGenerating" class="generating-state">
-          <div class="progress-ring">
-            <svg width="120" height="120">
-              <circle
-                cx="60"
-                cy="60"
-                r="50"
-                fill="none"
-                stroke="rgba(255,255,255,0.1)"
-                stroke-width="8"
-              />
-              <circle
-                cx="60"
-                cy="60"
-                r="50"
-                fill="none"
-                stroke="url(#gradient)"
-                stroke-width="8"
-                stroke-linecap="round"
-                :stroke-dasharray="progress * 314"
-                stroke-dashoffset="314"
-                class="progress-circle"
-              />
-              <defs>
-                <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#667eea"/>
-                  <stop offset="100%" stop-color="#764ba2"/>
-                </linearGradient>
-              </defs>
-            </svg>
-            <div class="progress-text">{{ Math.round(progress * 100) }}%</div>
+          <div class="stage-indicator">
+            <div :class="['stage', { active: currentStage >= 0 }, { done: currentStage > 0 }]">
+              <div class="stage-icon">
+                <svg v-if="currentStage > 0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                <span v-else>1</span>
+              </div>
+              <span>提交任务</span>
+            </div>
+            <div class="stage-line" :class="{ active: currentStage >= 1 }"></div>
+            <div :class="['stage', { active: currentStage >= 1 }, { done: currentStage > 1 }]">
+              <div class="stage-icon">
+                <svg v-if="currentStage > 1" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                <span v-else>2</span>
+              </div>
+              <span>排队中</span>
+            </div>
+            <div class="stage-line" :class="{ active: currentStage >= 2 }"></div>
+            <div :class="['stage', { active: currentStage >= 2 }, { done: currentStage > 2 }]">
+              <div class="stage-icon">
+                <svg v-if="currentStage > 2" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                <span v-else>3</span>
+              </div>
+              <span>AI渲染中</span>
+            </div>
+            <div class="stage-line" :class="{ active: currentStage >= 3 }"></div>
+            <div :class="['stage', { active: currentStage >= 3 }, { done: currentStage > 3 }]">
+              <div class="stage-icon">
+                <svg v-if="currentStage > 3" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                <span v-else>4</span>
+              </div>
+              <span>下载中</span>
+            </div>
           </div>
           <p class="status-text">{{ statusText }}</p>
           <p v-if="taskId" class="task-id">任务ID: {{ taskId }}</p>
@@ -246,8 +256,8 @@
 
         <!-- 视频展示 -->
         <div v-if="generatedVideo" class="video-display">
-          <div class="video-container">
-            <video :src="generatedVideo.url" controls class="main-video"></video>
+          <div class="video-wrapper">
+            <VideoPlayer :src="generatedVideo.url" :poster="generatedVideo.cover" class="main-video" />
           </div>
           <div class="action-bar">
             <div class="info-section">
@@ -264,13 +274,6 @@
                 </svg>
                 下载
               </button>
-              <button class="action-btn" @click="handleRegenerate">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="23 4 23 10 17 10"/>
-                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-                </svg>
-                重新生成
-              </button>
             </div>
           </div>
         </div>
@@ -279,10 +282,105 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useUserStore } from '@/user/stores/user'
+import { VideoPlayer } from '@/user/components'
+import { videoApi } from '@/shared/api'
+import { useToast } from '@/shared/composables/useToast'
 
+const toast = useToast()
 const userStore = useUserStore()
+
+// ---- localStorage 持久化 key ----
+const TASK_STORAGE_KEY = 'video_generation_task'
+
+interface PersistedTask {
+  taskId: string
+  prompt: string
+  mode: 'text' | 'image'
+  selectedDuration: number
+  selectedRatio: string
+  marketingStyle: string
+  cameraMovement: string
+  videoUrl?: string
+  coverUrl?: string
+  inProgress: boolean
+}
+
+function saveTaskState() {
+  const state: PersistedTask = {
+    taskId: taskId.value,
+    prompt: prompt.value,
+    mode: mode.value,
+    selectedDuration: selectedDuration.value,
+    selectedRatio: selectedRatio.value,
+    marketingStyle: marketingStyle.value,
+    cameraMovement: cameraMovement.value,
+    videoUrl: generatedVideo.value?.url,
+    coverUrl: generatedVideo.value?.cover,
+    inProgress: isGenerating.value && !!taskId.value
+  }
+  localStorage.setItem(TASK_STORAGE_KEY, JSON.stringify(state))
+}
+
+function clearTaskState() {
+  localStorage.removeItem(TASK_STORAGE_KEY)
+}
+
+function loadTaskState(): PersistedTask | null {
+  try {
+    const raw = localStorage.getItem(TASK_STORAGE_KEY)
+    if (!raw) return null
+    return JSON.parse(raw) as PersistedTask
+  } catch {
+    return null
+  }
+}
+
+// ---- 轮询定时器 ----
+let pollTimer: ReturnType<typeof setInterval> | null = null
+
+function startPolling() {
+  stopPolling()
+  pollTimer = setInterval(async () => {
+    try {
+      const { data } = await videoApi.getTaskStatus(taskId.value)
+      const status = data?.status
+      // 火山引擎API返回 "succeeded"，后端REST接口也可能返回 "completed"
+      if (status === 'succeeded' || status === 'completed' || status === 'success') {
+        stopPolling()
+        isGenerating.value = false
+        currentStage.value = 4
+        statusText.value = '视频生成完成！'
+        generatedVideo.value = {
+          url: data?.videoUrl || '',
+          cover: data?.coverUrl
+        }
+        saveTaskState()
+      } else if (status === 'failed' || status === 'error' || status === 'cancelled') {
+        stopPolling()
+        isGenerating.value = false
+        statusText.value = data?.message || '生成失败'
+        clearTaskState()
+      } else if (status === 'generating' || status === 'processing' || status === 'running') {
+        currentStage.value = 2
+        statusText.value = data?.message || 'AI正在渲染视频...'
+      } else if (status === 'queued' || status === 'pending' || status === 'in_queue') {
+        currentStage.value = 1
+        statusText.value = data?.message || '任务排队中...'
+      }
+    } catch {
+      // 轮询失败不提示，静默重试
+    }
+  }, 1000)
+}
+
+function stopPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+}
 
 const mode = ref<'text' | 'image'>('text')
 const prompt = ref('')
@@ -292,7 +390,7 @@ const selectedRatio = ref('16:9')
 const cameraMovement = ref('')
 const isGenerating = ref(false)
 const enhancing = ref(false)
-const progress = ref(0)
+const currentStage = ref(0) // 0:提交中, 1:排队中, 2:渲染中, 3:下载中
 const statusText = ref('')
 const taskId = ref('')
 const referenceImage = ref('')
@@ -330,25 +428,15 @@ async function enhancePrompt() {
   enhancing.value = true
 
   try {
-    const token = userStore.token || ''
-    const response = await fetch('/api/video/enhance-prompt', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
-      },
-      body: JSON.stringify({ prompt: originalPrompt })
-    })
-
-    const data = await response.json()
-    if (data.code === 200 && data.data?.enhancedPrompt) {
-      prompt.value = data.data.enhancedPrompt
+    const { data } = await videoApi.enhancePrompt(originalPrompt)
+    if (data?.enhancedPrompt) {
+      prompt.value = data.enhancedPrompt
     } else {
-      throw new Error(data.message || '增强失败')
+      throw new Error('增强失败：未返回有效的增强结果')
     }
   } catch (error: any) {
     console.error('增强提示词失败:', error)
-    alert('增强失败：' + (error.message || '请稍后重试'))
+    toast.error('增强失败：' + (error?.response?.data?.message || error?.message || '请稍后重试'))
   } finally {
     enhancing.value = false
   }
@@ -356,7 +444,7 @@ async function enhancePrompt() {
 
 onMounted(async () => {
   try {
-    const token = userStore.token || ''
+    const token = userStore.token || JSON.parse(localStorage.getItem('ai-market-user') || '{}').token || ''
     const response = await fetch('/api/video/marketing-styles', {
       headers: {
         'Authorization': `Bearer ${token}`
@@ -369,6 +457,39 @@ onMounted(async () => {
   } catch (e) {
     console.error('获取营销风格失败', e)
   }
+
+  // 恢复之前的生成任务
+  const saved = loadTaskState()
+  if (saved) {
+    prompt.value = saved.prompt
+    mode.value = saved.mode
+    selectedDuration.value = saved.selectedDuration
+    selectedRatio.value = saved.selectedRatio
+    marketingStyle.value = saved.marketingStyle
+    cameraMovement.value = saved.cameraMovement
+    taskId.value = saved.taskId
+
+    if (saved.videoUrl) {
+      // 已完成的任务，直接恢复结果
+      generatedVideo.value = {
+        url: saved.videoUrl,
+        cover: saved.coverUrl
+      }
+    } else if (saved.inProgress && saved.taskId) {
+      // 还在生成中的任务，恢复生成状态并开始轮询
+      isGenerating.value = true
+      currentStage.value = 1
+      statusText.value = '正在恢复任务状态...'
+      startPolling()
+    } else {
+      // 异常状态，清理
+      clearTaskState()
+    }
+  }
+})
+
+onUnmounted(() => {
+  stopPolling()
 })
 
 function triggerFileUpload() {
@@ -408,33 +529,50 @@ function clearReferenceImage() {
 }
 
 async function handleGenerate() {
-  if (!canGenerate.value || isGenerating.value) return
+  if (isGenerating.value) {
+    toast.warning('当前有任务正在生成中，请等待完成后再提交新任务')
+    return
+  }
+  if (!canGenerate.value) return
 
+  stopPolling()
+  clearTaskState()
+  generatedVideo.value = null
   isGenerating.value = true
-  progress.value = 0
+  currentStage.value = 0
   statusText.value = '正在提交任务...'
 
   try {
-    const requestBody: any = {
-      prompt: prompt.value,
-      mode: mode.value === 'image' ? 'image_binary' : 'text',
-      duration: selectedDuration.value,
-      aspectRatio: selectedRatio.value,
-      model: 'doubao-seedance-1-0-pro-250528'
+    // 构建包含所有参数的消息
+    let fullMessage = prompt.value
+
+    // 添加时长参数
+    if (selectedDuration.value !== 5) {
+      fullMessage += ` ${selectedDuration.value}秒`
     }
 
+    // 添加比例参数
+    if (selectedRatio.value === '9:16') {
+      fullMessage += ' 竖版'
+    } else if (selectedRatio.value === '1:1') {
+      fullMessage += ' 方形'
+    }
+
+    // 添加营销风格（直接拼接风格名称）
     if (marketingStyle.value) {
-      requestBody.marketingStyle = marketingStyle.value
-    }
-    if (cameraMovement.value) {
-      requestBody.cameraMovement = cameraMovement.value
-    }
-    if (mode.value === 'image' && referenceImageBase64.value) {
-      requestBody.frameBinary = referenceImageBase64.value
+      fullMessage += ' ' + marketingStyle.value
     }
 
-    // 获取token
-    const token = userStore.token || ''
+    // 获取token（优先从store，兜底从localStorage）
+    const token = userStore.token || JSON.parse(localStorage.getItem('ai-market-user') || '{}').token || ''
+
+    // 构建请求数据
+    const requestData: any = { message: fullMessage }
+
+    // 如果有参考图（图生视频），添加图片数据
+    if (mode.value === 'image' && referenceImageBase64.value) {
+      requestData.frameBinary = referenceImageBase64.value
+    }
 
     const response = await fetch('/api/video/chat', {
       method: 'POST',
@@ -442,7 +580,7 @@ async function handleGenerate() {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`
       },
-      body: JSON.stringify({ message: prompt.value })
+      body: JSON.stringify(requestData)
     })
 
     const reader = response.body?.getReader()
@@ -466,51 +604,112 @@ async function handleGenerate() {
 
           try {
             const parsed = JSON.parse(data)
+            console.log('SSE事件:', parsed)
             if (parsed.type === 'video') {
-              if (parsed.status === 'submitted') {
+              if (parsed.status === 'start' || parsed.status === 'submitting') {
+                currentStage.value = 0
+                statusText.value = parsed.message || '正在提交任务...'
+              } else if (parsed.status === 'submitted') {
                 taskId.value = parsed.data?.taskId || ''
-                statusText.value = '任务已提交，正在生成中...'
+                currentStage.value = 1
+                statusText.value = '任务已提交'
+                saveTaskState()
+              } else if (parsed.status === 'queued') {
+                currentStage.value = 1
+                statusText.value = parsed.message || '任务排队中...'
+              } else if (parsed.status === 'generating') {
+                currentStage.value = 2
+                statusText.value = parsed.message || 'AI正在渲染视频...'
               } else if (parsed.status === 'processing') {
-                progress.value = (parsed.data?.progress || 0) / 100
-                statusText.value = parsed.message || '正在生成中...'
+                statusText.value = parsed.message || '处理中...'
+              } else if (parsed.status === 'downloading') {
+                currentStage.value = 3
+                statusText.value = parsed.message || '正在下载视频到本地...'
               } else if (parsed.status === 'completed') {
-                progress.value = 1
+                isGenerating.value = false
+                currentStage.value = 4
                 statusText.value = '视频生成完成！'
                 generatedVideo.value = {
                   url: parsed.data?.videoUrl || '',
-                  cover: parsed.data?.coverUrl
+                  cover: parsed.data?.thumbnailUrl
                 }
+                saveTaskState()
+                console.log('视频生成完成，generatedVideo:', generatedVideo.value)
               } else if (parsed.status === 'error') {
+                clearTaskState()
                 throw new Error(parsed.message || '生成失败')
+              } else if (parsed.status === 'timeout') {
+                clearTaskState()
+                throw new Error(parsed.message || '生成超时')
               }
             }
           } catch (e) {
-            // ignore parse errors
+            console.warn('SSE数据解析失败:', data, e)
           }
         }
       }
     }
   } catch (error: any) {
-    alert('生成失败：' + (error.message || '未知错误'))
+    toast.error('生成失败：' + (error.message || '未知错误'))
     statusText.value = '生成失败'
+    clearTaskState()
   } finally {
+    // SSE流结束后，如果还没收到completed事件但有taskId，降级到轮询检查最终状态
+    if (isGenerating.value && taskId.value) {
+      try {
+        const { data } = await videoApi.getTaskStatus(taskId.value)
+        if (data?.status === 'succeeded' || data?.status === 'completed' || data?.status === 'success') {
+          generatedVideo.value = {
+            url: data?.videoUrl || '',
+            cover: data?.coverUrl
+          }
+          currentStage.value = 4
+          statusText.value = '视频生成完成！'
+          saveTaskState()
+        } else if (!data?.status || data?.status === 'failed' || data?.status === 'error') {
+          clearTaskState()
+        } else {
+          // 任务仍在进行中，启动轮询继续等待
+          startPolling()
+          return  // 不设置 isGenerating = false，让轮询继续
+        }
+      } catch {
+        // 最终状态检查失败，清理
+        clearTaskState()
+      }
+    }
     isGenerating.value = false
   }
 }
 
-function downloadVideo() {
+async function downloadVideo() {
   if (!generatedVideo.value) return
-  const link = document.createElement('a')
-  link.href = generatedVideo.value.url
-  link.download = `ai-video-${Date.now()}.mp4`
-  link.click()
-}
 
-function handleRegenerate() {
-  if (canGenerate.value) {
-    handleGenerate()
+  try {
+    const token = userStore.token || JSON.parse(localStorage.getItem('ai-market-user') || '{}').token || ''
+    const response = await fetch(generatedVideo.value.url, {
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
+    })
+
+    if (!response.ok) throw new Error('下载失败')
+
+    const blob = await response.blob()
+    const url = URL.createObjectURL(blob)
+
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `ai-video-${Date.now()}.mp4`
+    link.click()
+
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    console.error('下载失败', e)
+    toast.error('下载失败，请重试')
   }
 }
+
 </script>
 
 <script lang="ts">
@@ -527,11 +726,11 @@ export default {
 
 /* 左侧边栏 */
 .sidebar {
-  width: 340px;
+  width: 420px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px;
+  gap: 24px;
+  padding: 24px;
   border-right: 1px solid rgba(255, 255, 255, 0.06);
   overflow-y: auto;
   flex-shrink: 0;
@@ -551,7 +750,7 @@ export default {
 .form-group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
 
 .form-label {
@@ -575,12 +774,12 @@ export default {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px;
+  padding: 12px 16px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 10px;
   color: #999;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -648,14 +847,16 @@ export default {
 /* 输入框 */
 .prompt-input {
   width: 100%;
-  padding: 12px 16px;
+  padding: 16px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
   color: #fff;
-  font-size: 14px;
+  font-size: 15px;
+  line-height: 1.6;
   resize: vertical;
   font-family: inherit;
+  min-height: 160px;
 }
 
 .prompt-input:focus {
@@ -716,12 +917,12 @@ export default {
 /* 下拉选择 */
 .style-select {
   width: 100%;
-  padding: 10px 12px;
+  padding: 12px 16px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   color: #fff;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
 }
 
@@ -742,12 +943,12 @@ export default {
 
 .duration-btn {
   flex: 1;
-  padding: 10px;
+  padding: 12px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
   color: #999;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -773,13 +974,13 @@ export default {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 10px;
+  gap: 8px;
+  padding: 12px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
   color: #999;
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -853,6 +1054,7 @@ export default {
   display: flex;
   flex-direction: column;
   padding: 24px;
+  overflow: hidden;
 }
 
 /* 空状态 */
@@ -906,24 +1108,59 @@ export default {
   min-height: 400px;
 }
 
-.progress-ring {
-  position: relative;
-  margin-bottom: 24px;
+/* 阶段指示器 */
+.stage-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 32px;
 }
 
-.progress-circle {
-  transform: rotate(-90deg);
-  transition: stroke-dashoffset 0.3s;
+.stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #666;
+  font-size: 12px;
 }
 
-.progress-text {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  font-size: 24px;
-  font-weight: 600;
+.stage-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 500;
+  color: #666;
+  transition: all 0.3s;
+}
+
+.stage.active .stage-icon {
+  background: rgba(102, 126, 234, 0.2);
+  border-color: #667eea;
+  color: #667eea;
+}
+
+.stage.done .stage-icon {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-color: transparent;
   color: #fff;
+}
+
+.stage-line {
+  width: 48px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  transition: all 0.3s;
+}
+
+.stage-line.active {
+  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
 }
 
 .status-text {
@@ -942,9 +1179,11 @@ export default {
   flex: 1;
   display: flex;
   flex-direction: column;
+  height: 100%;
+  min-height: 0;
 }
 
-.video-container {
+.video-wrapper {
   flex: 1;
   display: flex;
   align-items: center;
@@ -952,12 +1191,14 @@ export default {
   background: rgba(0, 0, 0, 0.4);
   border-radius: 12px;
   overflow: hidden;
+  min-height: 0;
 }
 
 .main-video {
-  max-width: 100%;
-  max-height: 450px;
+  width: 100%;
+  height: 100%;
   border-radius: 8px;
+  min-height: 0;
 }
 
 /* 操作栏 */

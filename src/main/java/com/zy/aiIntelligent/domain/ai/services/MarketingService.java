@@ -2,7 +2,12 @@ package com.zy.aiIntelligent.domain.ai.services;
 
 import com.alibaba.cloud.ai.graph.CompiledGraph;
 import com.alibaba.cloud.ai.graph.OverAllState;
+import cn.dev33.satoken.stp.StpUtil;
+import com.zy.aiIntelligent.domain.ai.chain.AiRequestChain;
+import com.zy.aiIntelligent.domain.ai.chain.AiRequestContext;
 import com.zy.aiIntelligent.domain.ai.services.agent.MarketingStrategyAgent;
+import com.zy.aiIntelligent.domain.points.enums.PointsSource;
+import com.zy.aiIntelligent.shared.exception.BusinessException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -26,6 +31,9 @@ public class MarketingService {
     @Resource
     private MarketingStrategyAgent marketingStrategyAgent;
 
+    @Resource
+    private AiRequestChain aiRequestChain;
+
     // 存储执行中的任务状态
     private final Map<String, OverAllState> taskStates = new ConcurrentHashMap<>();
 
@@ -39,6 +47,20 @@ public class MarketingService {
         String taskId = UUID.randomUUID().toString();
 
         try {
+            // 违禁词检查 + 积分扣除（责任链）
+            Long userId = getCurrentUserId();
+            aiRequestChain.execute(AiRequestContext.builder()
+                    .userId(userId)
+                    .content(input)
+                    .pointsConfigKey("ai.marketing_cost_per_request")
+                    .defaultPointsCost(5)
+                    .pointsSource(PointsSource.AI_MARKETING)
+                    .refId(taskId)
+                    .refType("MARKETING")
+                    .insufficientMessage("积分不足，营销策略生成需要%d积分，请先充值")
+                    .remarkTemplate("AI营销策略生成消耗%d积分")
+                    .build());
+
             CompiledGraph graph = marketingStrategyAgent.runMarketingStrategyAssistant();
 
             Map<String, Object> initialState = new HashMap<>();
@@ -75,6 +97,21 @@ public class MarketingService {
     public Map<String, Object> generateStrategySync(String input) {
         try {
             log.info("同步生成营销策略，input: {}", input);
+
+            // 违禁词检查 + 积分扣除（责任链）
+            Long userId = getCurrentUserId();
+            String taskId = UUID.randomUUID().toString();
+            aiRequestChain.execute(AiRequestContext.builder()
+                    .userId(userId)
+                    .content(input)
+                    .pointsConfigKey("ai.marketing_cost_per_request")
+                    .defaultPointsCost(5)
+                    .pointsSource(PointsSource.AI_MARKETING)
+                    .refId(taskId)
+                    .refType("MARKETING")
+                    .insufficientMessage("积分不足，营销策略生成需要%d积分，请先充值")
+                    .remarkTemplate("AI营销策略生成消耗%d积分")
+                    .build());
 
             CompiledGraph graph = marketingStrategyAgent.runMarketingStrategyAssistant();
 
@@ -176,5 +213,23 @@ public class MarketingService {
         }
 
         return result;
+    }
+
+    /**
+     * 获取当前登录用户ID
+     */
+    private Long getCurrentUserId() {
+        Object loginId = StpUtil.getLoginId();
+        if (loginId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        if (loginId instanceof String) {
+            return Long.valueOf((String) loginId);
+        } else if (loginId instanceof Long) {
+            return (Long) loginId;
+        } else if (loginId instanceof Integer) {
+            return ((Integer) loginId).longValue();
+        }
+        throw new BusinessException(401, "不支持的用户ID类型");
     }
 }

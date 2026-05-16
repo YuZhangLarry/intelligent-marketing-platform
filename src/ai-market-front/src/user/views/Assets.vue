@@ -17,10 +17,6 @@
           <h1 class="page-title">我的资产</h1>
           <div v-if="!statsLoading" class="page-stats">
             <div class="stat-item">
-              <span class="stat-value">{{ stats[0] || 0 }}</span>
-              <span class="stat-label">文案</span>
-            </div>
-            <div class="stat-item">
               <span class="stat-value">{{ stats[1] || 0 }}</span>
               <span class="stat-label">图片</span>
             </div>
@@ -30,7 +26,6 @@
             </div>
           </div>
           <div v-else class="page-stats">
-            <div class="stat-item"><span class="stat-value">-</span><span class="stat-label">文案</span></div>
             <div class="stat-item"><span class="stat-value">-</span><span class="stat-label">图片</span></div>
             <div class="stat-item"><span class="stat-value">-</span><span class="stat-label">视频</span></div>
           </div>
@@ -40,7 +35,7 @@
         <AssetTabs
           v-model="activeTab"
           :tabs="tabs"
-          :counts="{ text: stats[0] || 0, image: stats[1] || 0, video: stats[2] || 0 }"
+          :counts="{ image: stats[1] || 0, video: stats[2] || 0 }"
         />
 
         <!-- 批量操作栏 -->
@@ -74,20 +69,6 @@
 
         <!-- 资产网格 -->
         <div v-else class="assets-grid">
-          <!-- 文案资产 -->
-          <template v-if="activeTab === 'text'">
-            <AssetCard
-              v-for="asset in textAssets"
-              :key="asset.id"
-              type="text"
-              :asset="asset"
-              :selected="selectedItems.includes(asset.id)"
-              @toggle-select="toggleSelect"
-              @download="downloadText"
-              @delete="deleteAsset"
-            />
-          </template>
-
           <!-- 图片资产 -->
           <template v-if="activeTab === 'image'">
             <AssetCard
@@ -158,31 +139,25 @@ import { useRouter } from 'vue-router'
 import { AppSidebar, UserDropdown, AssetTabs, AssetCard, AssetEmpty } from '@/components'
 import { assetApi, authApi, type AssetData as ApiAssetData } from '@/shared/api'
 import { useUserStore } from '@/stores'
+import { useConfirm } from '@/shared/composables/useConfirm'
 
+const { confirm } = useConfirm()
 const router = useRouter()
 const userStore = useUserStore()
 
-const TextIcon: Component = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
-  h('path', { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' }),
-  h('polyline', { points: '14 2 14 8 20 8' }),
-  h('line', { x1: '16', y1: '13', x2: '8', y2: '13' }),
-  h('line', { x1: '16', y1: '17', x2: '8', y2: '17' })
-])
-
-const ImageIcon: Component = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const ImageIcon: Component = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('rect', { x: '3', y: '3', width: '18', height: '18', rx: '2', ry: '2' }),
   h('circle', { cx: '8.5', cy: '8.5', r: '1.5' }),
   h('polyline', { points: '21 15 16 10 5 21' })
 ])
 
-const VideoIcon: Component = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [
+const VideoIcon: Component = () => h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }, [
   h('polygon', { points: '23 7 16 12 23 17 23 7' }),
   h('rect', { x: '1', y: '5', width: '15', height: '14', rx: '2', ry: '2' })
 ])
 
 // 标签页
 const tabs = [
-  { id: 'text', label: '文案', icon: TextIcon },
   { id: 'image', label: '图片', icon: ImageIcon },
   { id: 'video', label: '视频', icon: VideoIcon }
 ]
@@ -205,7 +180,7 @@ const getBadgeByLevel = (level: number) => {
 }
 
 // 状态
-const activeTab = ref('text')
+const activeTab = ref('image')
 const selectedItems = ref<(number | string)[]>([])
 const loading = ref(false)
 const loadingMore = ref(false)
@@ -213,7 +188,7 @@ const statsLoading = ref(false)
 
 // 数据
 const allAssets = ref<ApiAssetData[]>([])
-const stats = ref<number[]>([0, 0, 0])
+const stats = ref<number[]>([0, 0])
 const currentPage = ref(0)
 const pageSize = 20
 const total = ref(0)
@@ -261,17 +236,12 @@ const formatAsset = (asset: ApiAssetData) => {
     duration: formatDuration(asset.duration),
     date: formatDate(asset.createdAt),
     preview: asset.thumbnailUrl || asset.url || undefined,
-    url: asset.url
+    url: asset.url,
+    thumbnailUrl: asset.thumbnailUrl || undefined
   }
 }
 
 // 计算属性
-const textAssets = computed(() => {
-  return allAssets.value
-    .filter(a => a.type === 1)
-    .map(formatAsset)
-})
-
 const imageAssets = computed(() => {
   return allAssets.value
     .filter(a => a.type === 2)
@@ -286,7 +256,6 @@ const videoAssets = computed(() => {
 
 const currentAssets = computed(() => {
   switch (activeTab.value) {
-    case 'text': return textAssets.value
     case 'image': return imageAssets.value
     case 'video': return videoAssets.value
     default: return []
@@ -300,7 +269,6 @@ const hasMore = computed(() => {
 // 获取资产类型对应的type值
 const getAssetType = (tab: string): number | undefined => {
   switch (tab) {
-    case 'text': return 1
     case 'image': return 2
     case 'video': return 3
     default: return undefined
@@ -355,10 +323,13 @@ const loadStats = async () => {
     statsLoading.value = true
     const response = await assetApi.getStats()
     if (response.code === 200) {
+      // 后端返回格式: [文本数量, 图片数量, 视频数量, 音频数量]
       stats.value = response.data || [0, 0, 0, 0]
+      console.log('统计数据:', stats.value)
     }
   } catch (error) {
     console.error('加载统计失败:', error)
+    stats.value = [0, 0, 0, 0]
   } finally {
     statsLoading.value = false
   }
@@ -386,7 +357,7 @@ const clearSelection = () => {
 
 // 删除资产
 const deleteAsset = async (id: number | string) => {
-  if (!confirm('确定要删除这个资产吗？')) return
+  if (!await confirm({ message: '确定要删除这个资产吗？', type: 'danger' })) return
 
   try {
     await assetApi.delete(id)
@@ -402,7 +373,7 @@ const deleteAsset = async (id: number | string) => {
 
 // 批量删除
 const bulkDelete = async () => {
-  if (!confirm(`确定要删除选中的 ${selectedItems.value.length} 个资产吗？`)) return
+  if (!await confirm({ message: `确定要删除选中的 ${selectedItems.value.length} 个资产吗？`, type: 'danger' })) return
 
   try {
     await assetApi.batchDelete(selectedItems.value as number[])
@@ -417,48 +388,75 @@ const bulkDelete = async () => {
 }
 
 // 下载功能
-const downloadText = (asset: any) => {
-  const content = asset.content || ''
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${asset.title}.txt`
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-  showToast('下载成功')
-}
+const downloadImage = async (asset: any) => {
+  if (!asset.url) {
+    showToast('暂无下载链接', 'error')
+    return
+  }
 
-const downloadImage = (asset: any) => {
-  if (asset.url) {
-    // 如果有URL，直接打开或下载
+  try {
+    const token = userStore.token || JSON.parse(localStorage.getItem('ai-market-user') || '{}').token || ''
+    const response = await fetch(asset.url, {
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
+    })
+
+    if (!response.ok) {
+      throw new Error(`下载失败: ${response.status}`)
+    }
+
+    const blob = await response.blob()
+    const url = URL.createObjectURL(blob)
+
     const link = document.createElement('a')
-    link.href = asset.url
-    link.download = asset.title || 'image'
-    link.target = '_blank'
+    link.href = url
+    link.download = `${asset.title || 'image'}.png`
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    showToast('开始下载')
-  } else {
-    showToast('暂无下载链接', 'error')
+
+    URL.revokeObjectURL(url)
+    showToast('下载成功')
+  } catch (err) {
+    console.error('下载失败:', err)
+    showToast('下载失败', 'error')
   }
 }
 
-const downloadVideo = (asset: any) => {
-  if (asset.url) {
+const downloadVideo = async (asset: any) => {
+  if (!asset.url) {
+    showToast('暂无下载链接', 'error')
+    return
+  }
+
+  try {
+    const token = userStore.token || JSON.parse(localStorage.getItem('ai-market-user') || '{}').token || ''
+    const response = await fetch(asset.url, {
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
+    })
+
+    if (!response.ok) {
+      throw new Error(`下载失败: ${response.status}`)
+    }
+
+    const blob = await response.blob()
+    const url = URL.createObjectURL(blob)
+
     const link = document.createElement('a')
-    link.href = asset.url
-    link.download = asset.title || 'video'
-    link.target = '_blank'
+    link.href = url
+    link.download = `${asset.title || 'video'}.mp4`
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    showToast('开始下载')
-  } else {
-    showToast('暂无下载链接', 'error')
+
+    URL.revokeObjectURL(url)
+    showToast('下载成功')
+  } catch (err) {
+    console.error('下载失败:', err)
+    showToast('下载失败', 'error')
   }
 }
 

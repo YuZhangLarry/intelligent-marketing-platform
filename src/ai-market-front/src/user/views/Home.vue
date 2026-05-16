@@ -1,116 +1,243 @@
 <template>
   <div class="home-container">
-    <!-- 左侧导航栏 -->
     <AppSidebar :member-info="memberInfo" :key="`sidebar-${userStore.userPoints}`" @recharge="router.push('/points')" />
 
-    <!-- 主内容区 -->
-    <main class="main-content">
-      <!-- 顶部标题区 -->
+    <main class="main-content" ref="mainRef">
       <header class="header">
         <UserDropdown />
       </header>
 
-      <!-- 核心内容区 -->
-      <div class="content-wrapper">
-        <!-- 轮播图区域 -->
-        <section class="carousel-section">
-          <div class="carousel-container">
-            <!-- 轮播内容 -->
-            <div class="carousel-track" :style="{ transform: `translateX(-${currentIndex * 100}%)` }">
-              <div
-                v-for="(slide, index) in slides"
-                :key="index"
-                class="carousel-slide"
-                :class="`slide-${index + 1}`"
-              >
-                <div class="slide-bg">
-                  <div class="gradient-orb orb-1"></div>
-                  <div class="gradient-orb orb-2"></div>
-                  <div class="grid-pattern"></div>
-                </div>
-                <div class="slide-content">
-                  <div class="slide-badge">{{ slide.badge }}</div>
-                  <h1 class="slide-title">{{ slide.title }}</h1>
-                  <p class="slide-description">{{ slide.description }}</p>
-                  <div class="slide-actions">
-                    <GradientButton type="aurora" variant="glow" size="large" @click="handleSlideAction(slide)">
-                      {{ slide.actionText }}
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <polyline points="9 18 15 12 9 6"/>
-                      </svg>
-                    </GradientButton>
-                    <GradientButton type="ghost" variant="outline" size="large">了解更多</GradientButton>
-                  </div>
-                </div>
-                <div class="slide-visual">
-                  <div class="visual-card">
-                    <div class="visual-icon">{{ slide.icon }}</div>
-                  </div>
-                </div>
-              </div>
-            </div>
+      <!-- ==================== Hero ==================== -->
+      <section class="hero-section">
+        <!-- 粒子 -->
+        <div class="particles">
+          <span v-for="i in 30" :key="i" class="particle" :style="particleStyle(i)" />
+        </div>
 
-            <!-- 轮播指示器 -->
-            <div class="carousel-indicators">
-              <div
-                v-for="(slide, index) in slides"
-                :key="index"
-                :class="['indicator', { active: currentIndex === index }]"
-                @click="goToSlide(index)"
-              >
-                <div class="indicator-progress" :style="{ width: currentIndex === index ? progress + '%' : '0%' }"></div>
-              </div>
-            </div>
+        <!-- 中心光球 -->
+        <div class="hero-orb">
+          <div class="orb-core" />
+          <div class="orb-ring orb-ring-1" />
+          <div class="orb-ring orb-ring-2" />
+          <div class="orb-ring orb-ring-3" />
+          <div class="orb-glow" />
+        </div>
 
-            <!-- 轮播箭头 -->
-            <button class="carousel-arrow arrow-prev" @click="prevSlide">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="15 18 9 12 15 6"/>
-              </svg>
-            </button>
-            <button class="carousel-arrow arrow-next" @click="nextSlide">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="9 18 15 12 9 6"/>
-              </svg>
-            </button>
+        <!-- 网格线 -->
+        <div class="hero-grid" />
+
+        <div class="hero-content">
+          <div class="hero-badge reveal hero-fade">
+            <span class="badge-dot" />
+            <span>Powered by AI</span>
           </div>
-        </section>
+          <h1 class="hero-title reveal hero-fade" style="--delay: 0.15s">
+            <span class="title-line">公域智能营销平台</span>
+          </h1>
+          <p class="hero-subtitle reveal hero-fade" style="--delay: 0.3s">
+            Where Strategy Meets Intelligence
+          </p>
+          <p class="hero-slogan reveal hero-fade" style="--delay: 0.45s">
+            智能驱动营销决策 · 创意赋能品牌增长
+          </p>
 
-        <!-- 快速入口区域 -->
-        <section class="quick-access-section">
-          <h2 class="section-title">快速开始</h2>
-          <div class="quick-cards">
-            <!-- 动态加载对话模式的 bot -->
-            <div
-              v-for="bot in dialogueBots"
-              :key="bot.botId"
-              class="quick-card"
-              @click="handleQuickCardClick(bot)"
-            >
-              <div class="quick-icon" :style="{ background: bot.iconBg ? bot.iconBg : 'linear-gradient(135deg, #3B82F6 0%, #2563EB 100%)' }">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
-                  <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+          <!-- 能力标签 -->
+          <div class="hero-tags reveal hero-fade" style="--delay: 0.6s">
+            <span class="hero-tag" style="--tag-color: #4F7CFF">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              智能对话
+            </span>
+            <span class="hero-tag" style="--tag-color: #34D399">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v6m0 6v6m-7-7h6m6 0h6"/></svg>
+              Agent 编排
+            </span>
+            <span class="hero-tag" style="--tag-color: #FF6B9D">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              AI 绘图
+            </span>
+            <span class="hero-tag" style="--tag-color: #FFB347">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              AI 视频
+            </span>
+          </div>
+        </div>
+
+        <div class="scroll-hint reveal hero-fade" style="--delay: 0.8s">
+          <span class="scroll-text">向下探索</span>
+          <svg class="scroll-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </div>
+      </section>
+
+      <!-- ==================== 项目简介 ==================== -->
+      <section class="intro-section">
+        <div class="intro-decoration">
+          <div class="intro-line-h" />
+          <div class="intro-diamond" />
+          <div class="intro-line-h" />
+        </div>
+
+        <div class="intro-content">
+          <p v-for="(line, idx) in introLines" :key="idx"
+            class="intro-line reveal scroll-reveal"
+            :style="{ '--delay': idx * 0.12 + 's' }"
+          >
+            <template v-for="(seg, sIdx) in line.segments" :key="sIdx">
+              <span :class="{ 'intro-highlight': seg.highlight }">{{ seg.text }}</span>
+            </template>
+          </p>
+        </div>
+      </section>
+
+      <!-- ==================== 四大能力 Bento Grid ==================== -->
+      <section class="bento-section">
+        <h2 class="section-heading reveal scroll-reveal">核心能力</h2>
+
+        <div class="bento-grid">
+          <!-- 智能对话 -->
+          <div class="bento-card bento-chat reveal scroll-reveal" style="--delay: 0.1s">
+            <div class="bento-card-glow" style="--glow-color: #4F7CFF" />
+            <div class="bento-card-content">
+              <div class="bento-icon" style="--icon-color: #4F7CFF">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
                 </svg>
               </div>
-              <h3>{{ bot.name }}</h3>
-              <p>{{ bot.description }}</p>
+              <h3 class="bento-title">LLM 智能对话</h3>
+              <p class="bento-desc">多模型接入 · 流式响应 · 上下文记忆</p>
             </div>
-            <!-- 查看更多入口 -->
-            <div class="quick-card" @click="router.push('/market')">
-              <div class="quick-icon" style="background: linear-gradient(135deg, #10B981 0%, #059669 100%)">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="3" y="11" width="18" height="10" rx="2"/>
-                  <circle cx="12" cy="5" r="2"/>
-                  <path d="M12 7v4"/>
-                </svg>
+            <!-- 模拟对话气泡 -->
+            <div class="chat-preview">
+              <div class="chat-bubble chat-user">分析一下竞品的营销策略</div>
+              <div class="chat-bubble chat-ai">
+                <span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" />
               </div>
-              <h3>查看更多</h3>
-              <p>全方位营销功能，一应俱全</p>
             </div>
           </div>
-        </section>
-      </div>
+
+          <!-- Agent 编排 -->
+          <div class="bento-card bento-agent reveal scroll-reveal" style="--delay: 0.2s" @click="router.push('/chat?agent=MARKETING_ASSISTANT&modeType=AGENT')">
+            <div class="bento-card-glow" style="--glow-color: #34D399" />
+            <div class="bento-card-content">
+              <div class="bento-icon" style="--icon-color: #34D399">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <circle cx="12" cy="12" r="3"/><path d="M12 1v4m0 14v4m-9-9h4m14 0h4"/>
+                  <path d="M5.6 5.6l2.9 2.9m7 7l2.9 2.9m0-12.8l-2.9 2.9m-7 7l-2.9 2.9"/>
+                </svg>
+              </div>
+              <h3 class="bento-title">Agent 智能编排</h3>
+              <p class="bento-desc">多节点协作 · 策略规划 · 自动执行</p>
+            </div>
+            <!-- 模拟节点流 -->
+            <div class="agent-preview">
+              <div class="agent-node node-1">
+                <span class="node-dot" style="--dot-color: #34D399" />提取信息
+              </div>
+              <div class="agent-line" />
+              <div class="agent-node node-2">
+                <span class="node-dot" style="--dot-color: #4F7CFF" />市场分析
+              </div>
+              <div class="agent-line" />
+              <div class="agent-node node-3">
+                <span class="node-dot" style="--dot-color: #FFB347" />策略生成
+              </div>
+              <div class="agent-pulse" />
+            </div>
+          </div>
+
+          <!-- AI 绘图 -->
+          <div class="bento-card bento-image reveal scroll-reveal" style="--delay: 0.3s">
+            <div class="bento-card-glow" style="--glow-color: #FF6B9D" />
+            <div class="bento-card-content">
+              <div class="bento-icon" style="--icon-color: #FF6B9D">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <rect x="3" y="3" width="18" height="18" rx="2"/>
+                  <circle cx="8.5" cy="8.5" r="1.5"/>
+                  <polyline points="21 15 16 10 5 21"/>
+                </svg>
+              </div>
+              <h3 class="bento-title">AI 图像创作</h3>
+              <p class="bento-desc">文生图 · 风格化 · 营销海报</p>
+            </div>
+            <!-- 模拟色彩渐变画布 -->
+            <div class="image-preview">
+              <div class="color-swatch swatch-1" />
+              <div class="color-swatch swatch-2" />
+              <div class="color-swatch swatch-3" />
+              <div class="color-swatch swatch-4" />
+              <div class="image-frame">
+                <div class="image-gradient" />
+              </div>
+            </div>
+          </div>
+
+          <!-- AI 视频 -->
+          <div class="bento-card bento-video reveal scroll-reveal" style="--delay: 0.4s">
+            <div class="bento-card-glow" style="--glow-color: #FFB347" />
+            <div class="bento-card-content">
+              <div class="bento-icon" style="--icon-color: #FFB347">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <rect x="2" y="4" width="20" height="16" rx="2"/>
+                  <polygon points="10 9 16 12 10 15" fill="currentColor" stroke="none"/>
+                </svg>
+              </div>
+              <h3 class="bento-title">AI 视频生成</h3>
+              <p class="bento-desc">智能视频 · 动态内容 · 多场景</p>
+            </div>
+            <!-- 模拟播放器 -->
+            <div class="video-preview">
+              <div class="video-screen">
+                <div class="video-wave wave-1" />
+                <div class="video-wave wave-2" />
+                <div class="video-wave wave-3" />
+              </div>
+              <div class="video-timeline">
+                <div class="timeline-progress" />
+                <div class="timeline-dot" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 技术栈 ==================== -->
+      <section class="stack-section">
+        <h2 class="section-heading reveal scroll-reveal">技术架构</h2>
+
+        <div class="stack-visual reveal scroll-reveal" style="--delay: 0.15s">
+          <div class="stack-layer">
+            <span class="layer-label">前端</span>
+            <div class="layer-tags">
+              <span class="layer-tag" v-for="t in ['Vue 3', 'TypeScript', 'Pinia', 'Vite', 'ECharts']" :key="t">{{ t }}</span>
+            </div>
+          </div>
+          <div class="stack-connector">
+            <svg width="2" height="32" viewBox="0 0 2 32"><line x1="1" y1="0" x2="1" y2="32" stroke="rgba(79,124,255,0.2)" stroke-width="2" stroke-dasharray="4 4"/></svg>
+          </div>
+          <div class="stack-layer">
+            <span class="layer-label">后端</span>
+            <div class="layer-tags">
+              <span class="layer-tag" v-for="t in ['Spring AI', 'MyBatis-Plus', 'Sa-Token', 'Spring Boot']" :key="t">{{ t }}</span>
+            </div>
+          </div>
+          <div class="stack-connector">
+            <svg width="2" height="32" viewBox="0 0 2 32"><line x1="1" y1="0" x2="1" y2="32" stroke="rgba(79,124,255,0.2)" stroke-width="2" stroke-dasharray="4 4"/></svg>
+          </div>
+          <div class="stack-layer">
+            <span class="layer-label">AI / 数据</span>
+            <div class="layer-tags">
+              <span class="layer-tag" v-for="t in ['Milvus RAG', '火山引擎', 'Agent 编排', '向量检索']" :key="t">{{ t }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="stack-footer reveal scroll-reveal" style="--delay: 0.3s">
+          <div class="footer-line" />
+          <p class="footer-text">毕业设计 · 2025</p>
+          <p class="footer-sub">AI 驱动的智能矩阵营销平台</p>
+        </div>
+      </section>
     </main>
   </div>
 </template>
@@ -119,636 +246,851 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { UserDropdown, AppSidebar } from '@/components'
-import { GradientButton } from '@/shared/components'
 import { useUserStore } from '@/stores'
-import { botApi } from '@/shared/api'
 
 const router = useRouter()
 const userStore = useUserStore()
+const mainRef = ref<HTMLElement | null>(null)
 
-// Bot 列表（从数据库加载）
-const botList = ref<any[]>([])
-
-// 对话模式的 bot（用于快速入口）
-const dialogueBots = computed(() => {
-  return botList.value
-    .filter(bot => bot.modeType === 'DIALOGUE')
-    .slice(0, 2) // 只显示前两个
-})
-
-// 加载机器人列表
-const loadBots = async () => {
-  try {
-    const response = await botApi.getList() as any
-    if (response.code === 200 && response.data) {
-      botList.value = response.data
-    }
-  } catch (error) {
-    console.error('加载机器人列表失败:', error)
-  }
-}
-
-// 处理快速入口卡片点击
-const handleQuickCardClick = (bot: any) => {
-  // 直接跳转到market页面，由用户选择bot
-  router.push('/market')
-}
-
-// 用户积分信息
 const memberInfo = computed(() => ({
   points: userStore.userPoints,
   badge: '普通会员'
 }))
 
-// 轮播数据
-const slides = [
-  {
-    badge: '智能营销',
-    title: 'AI营销助手',
-    description: '智能营销策略分析 · 专业咨询顾问 · 高效素材生成，全方位赋能您的营销工作流',
-    actionText: '开始使用',
-    icon: '🚀'
-  },
-  {
-    badge: '对话模式',
-    title: '营销策略分析',
-    description: '适合询问策略、咨询意见，快速获取专业建议，无需详细规划',
-    actionText: '立即咨询',
-    icon: '💡'
-  },
-  {
-    badge: 'Agent模式',
-    title: '智能营销助手',
-    description: '适合生成PRD、制定长期计划，输出详细完整方案',
-    actionText: '立即体验',
-    icon: '⚡'
-  },
-  {
-    badge: '创作模式',
-    title: '营销素材创作',
-    description: '一键生成精美海报、优化产品卖点、创作营销视频，让您的营销内容更加出彩',
-    actionText: '开始创作',
-    icon: '✨'
+// 粒子
+const particleStyle = (i: number) => {
+  const size = 1 + Math.random() * 2.5
+  const x = Math.random() * 100
+  const y = Math.random() * 100
+  const duration = 25 + Math.random() * 35
+  const delay = Math.random() * -60
+  const hue = 200 + Math.random() * 50
+  const lightness = 65 + Math.random() * 35
+  return {
+    width: `${size}px`,
+    height: `${size}px`,
+    left: `${x}%`,
+    top: `${y}%`,
+    '--drift-x': `${(Math.random() - 0.5) * 150}px`,
+    '--drift-y': `${(Math.random() - 0.5) * 150}px`,
+    animationDuration: `${duration}s`,
+    animationDelay: `${delay}s`,
+    background: `hsl(${hue}, 60%, ${lightness}%)`,
+    opacity: 0.2 + Math.random() * 0.5
   }
+}
+
+// 简介文案
+const introLines = [
+  { segments: [{ text: '基于 ' }, { text: 'Spring AI', highlight: true }, { text: ' + ' }, { text: 'Vue 3', highlight: true }, { text: ' 构建的' }] },
+  { segments: [{ text: '智能营销解决方案平台。' }] },
+  { segments: [{ text: '' }] },
+  { segments: [{ text: '融合大语言模型对话、' }, { text: 'Agent', highlight: true }, { text: ' 智能体编排、' }] },
+  { segments: [{ text: 'AI 图像生成', highlight: true }, { text: '与' }, { text: '视频创作', highlight: true }, { text: '四大核心能力，' }] },
+  { segments: [{ text: '为营销从业者提供从策略到执行的' }] },
+  { segments: [{ text: '全链路 ', highlight: false }, { text: 'AI 赋能', highlight: true }, { text: '。' }] }
 ]
 
-// 轮播状态
-const currentIndex = ref(0)
-const progress = ref(0)
-let autoPlayTimer: number | null = null
-let progressTimer: number | null = null
-const autoPlayInterval = 5000 // 5秒自动切换
+// IntersectionObserver
+let observer: IntersectionObserver | null = null
 
-// 轮播控制
-const nextSlide = () => {
-  currentIndex.value = (currentIndex.value + 1) % slides.length
-  resetProgress()
-}
-
-const prevSlide = () => {
-  currentIndex.value = (currentIndex.value - 1 + slides.length) % slides.length
-  resetProgress()
-}
-
-const goToSlide = (index: number) => {
-  currentIndex.value = index
-  resetProgress()
-}
-
-const handleSlideAction = (slide: typeof slides[0]) => {
-  // 所有轮播图都跳转到market页面
-  router.push('/market')
-}
-
-// 进度条重置
-const resetProgress = () => {
-  progress.value = 0
-}
-
-// 自动播放
-const startAutoPlay = () => {
-  // 进度条动画
-  progressTimer = setInterval(() => {
-    progress.value += 2 // 每100ms增加2%，5秒完成
-    if (progress.value >= 100) {
-      progress.value = 0
-    }
-  }, 100) as unknown as number
-
-  // 自动切换
-  autoPlayTimer = setInterval(() => {
-    nextSlide()
-  }, autoPlayInterval) as unknown as number
-}
-
-const stopAutoPlay = () => {
-  if (autoPlayTimer) {
-    clearInterval(autoPlayTimer)
-    autoPlayTimer = null
-  }
-  if (progressTimer) {
-    clearInterval(progressTimer)
-    progressTimer = null
-  }
-}
-
-// 生命周期
 onMounted(async () => {
-  startAutoPlay()
-  // 加载机器人列表
-  loadBots()
-  // 获取用户积分信息
+  setTimeout(() => {
+    document.querySelectorAll('.hero-fade').forEach(el => el.classList.add('revealed'))
+  }, 100)
+
+  observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('revealed')
+          observer?.unobserve(entry.target)
+        }
+      })
+    },
+    { threshold: 0.1 }
+  )
+  document.querySelectorAll('.scroll-reveal').forEach(el => observer?.observe(el))
+
   if (userStore.isLoggedIn) {
     await userStore.getPointsInfo()
   }
 })
 
 onUnmounted(() => {
-  stopAutoPlay()
+  observer?.disconnect()
 })
 </script>
 
 <style scoped>
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap');
+
+/* ==================== 变量 ==================== */
+.home-container {
+  --bg-deep: #050510;
+  --accent: #4F7CFF;
+  --accent-glow: rgba(79, 124, 255, 0.15);
+  --text-primary: #E8EAFF;
+  --text-secondary: #C8CAE0;
+  --text-muted: #888DA0;
+  --text-dim: #4A4E63;
+  --border-subtle: rgba(255, 255, 255, 0.04);
+  --card-bg: rgba(255, 255, 255, 0.02);
+  --card-border: rgba(255, 255, 255, 0.06);
+  --font-display: 'Outfit', sans-serif;
+  --font-body: -apple-system, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'SF Mono', 'JetBrains Mono', 'Fira Code', monospace;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ==================== 布局 ==================== */
 .home-container {
   display: flex;
   height: 100vh;
-  background: transparent;
-  color: #fff;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  background: var(--bg-deep);
+  color: var(--text-primary);
+  font-family: var(--font-body);
 }
 
-/* 主内容区 */
 .main-content {
   flex: 1;
-  display: flex;
-  flex-direction: column;
   overflow-y: auto;
+  scroll-behavior: smooth;
 }
 
 .header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   justify-content: flex-end;
-  align-items: center;
-  gap: 16px;
   padding: 20px 40px;
-  flex-shrink: 0;
 }
 
-.content-wrapper {
-  flex: 1;
+/* ==================== 动画基础 ==================== */
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 0.8s var(--ease), transform 0.8s var(--ease);
+  transition-delay: var(--delay, 0s);
+}
+.reveal.revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.section-heading {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-dim);
+  letter-spacing: 0.3em;
+  text-align: center;
+  margin: 0 0 48px;
+  text-transform: uppercase;
+}
+
+/* ==================== Hero ==================== */
+.hero-section {
+  position: relative;
+  min-height: calc(100vh - 72px);
   display: flex;
   flex-direction: column;
-}
-
-/* 轮播区域 */
-.carousel-section {
-  padding: 20px 40px;
-}
-
-.carousel-container {
-  position: relative;
-  width: 100%;
-  height: 420px;
-  border-radius: 24px;
-  overflow: hidden;
-  background: #111;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.carousel-track {
-  display: flex;
-  height: 100%;
-  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.carousel-slide {
-  min-width: 100%;
-  height: 100%;
-  position: relative;
-  display: flex;
   align-items: center;
-  padding: 48px 56px;
+  justify-content: center;
   overflow: hidden;
 }
 
-/* 轮播背景 */
-.slide-bg {
+/* 粒子 */
+.particles { position: absolute; inset: 0; pointer-events: none; }
+.particle {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  border-radius: 50%;
+  animation: drift linear infinite;
+}
+@keyframes drift {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(var(--drift-x), calc(var(--drift-y) * -0.6)); }
+  50% { transform: translate(calc(var(--drift-x) * -0.7), var(--drift-y)); }
+  75% { transform: translate(calc(var(--drift-x) * 0.4), calc(var(--drift-y) * -0.3)); }
+}
+
+/* 网格 */
+.hero-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(79, 124, 255, 0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(79, 124, 255, 0.015) 1px, transparent 1px);
+  background-size: 80px 80px;
+  mask-image: radial-gradient(ellipse 60% 50% at 50% 50%, black 20%, transparent 70%);
+  -webkit-mask-image: radial-gradient(ellipse 60% 50% at 50% 50%, black 20%, transparent 70%);
   pointer-events: none;
 }
 
-.gradient-orb {
+/* 中心光球 */
+.hero-orb {
   position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.5;
-}
-
-.slide-1 .orb-1 {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   width: 400px;
   height: 400px;
-  background: linear-gradient(135deg, #3B82F6, #8B5CF6);
-  top: -100px;
-  right: -50px;
+  pointer-events: none;
 }
 
-.slide-1 .orb-2 {
-  width: 300px;
-  height: 300px;
-  background: linear-gradient(135deg, #8B5CF6, #EC4899);
-  bottom: -50px;
-  left: -50px;
-}
-
-.slide-2 .orb-1 {
-  width: 350px;
-  height: 350px;
-  background: linear-gradient(135deg, #3B82F6, #06B6D4);
-  top: -80px;
-  right: 50px;
-}
-
-.slide-2 .orb-2 {
-  width: 280px;
-  height: 280px;
-  background: linear-gradient(135deg, #06B6D4, #10B981);
-  bottom: -30px;
-  left: 50px;
-}
-
-.slide-3 .orb-1 {
-  width: 380px;
-  height: 380px;
-  background: linear-gradient(135deg, #10B981, #3B82F6);
-  top: -90px;
-  right: 0;
-}
-
-.slide-3 .orb-2 {
-  width: 300px;
-  height: 300px;
-  background: linear-gradient(135deg, #F59E0B, #EF4444);
-  bottom: -80px;
-  left: -30px;
-}
-
-.slide-4 .orb-1 {
-  width: 360px;
-  height: 360px;
-  background: linear-gradient(135deg, #EC4899, #8B5CF6);
-  top: -70px;
-  right: -20px;
-}
-
-.slide-4 .orb-2 {
-  width: 320px;
-  height: 320px;
-  background: linear-gradient(135deg, #EF4444, #F59E0B);
-  bottom: -60px;
-  left: 20px;
-}
-
-.grid-pattern {
+.orb-core {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
-  background-size: 50px 50px;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  background: var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 40px 10px rgba(79, 124, 255, 0.3), 0 0 80px 30px rgba(79, 124, 255, 0.1);
 }
 
-/* 轮播内容 */
-.slide-content {
-  position: relative;
+.orb-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 50%;
+  border: 1px solid rgba(79, 124, 255, 0.08);
+  transform: translate(-50%, -50%);
+  animation: pulse-ring 4s ease-in-out infinite;
+}
+
+.orb-ring-1 {
+  width: 120px;
+  height: 120px;
+  animation-delay: 0s;
+}
+
+.orb-ring-2 {
+  width: 220px;
+  height: 220px;
+  border-color: rgba(79, 124, 255, 0.05);
+  animation-delay: 0.8s;
+}
+
+.orb-ring-3 {
+  width: 340px;
+  height: 340px;
+  border-color: rgba(79, 124, 255, 0.03);
+  animation-delay: 1.6s;
+}
+
+@keyframes pulse-ring {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  50% { transform: translate(-50%, -50%) scale(1.08); opacity: 0.5; }
+}
+
+.orb-glow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 500px;
+  height: 500px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(79, 124, 255, 0.06) 0%, rgba(79, 124, 255, 0.02) 30%, transparent 65%);
+}
+
+/* Hero 内容 */
+.hero-content {
+  text-align: center;
   z-index: 2;
-  max-width: 500px;
+  position: relative;
 }
 
-.slide-badge {
-  display: inline-block;
-  padding: 8px 16px;
-  background: rgba(59, 130, 246, 0.2);
-  border: 1px solid rgba(59, 130, 246, 0.4);
-  border-radius: 20px;
-  color: #3B82F6;
-  font-size: 13px;
-  font-weight: 500;
-  margin-bottom: 20px;
-}
-
-.slide-title {
-  font-size: 42px;
-  font-weight: 700;
-  margin-bottom: 16px;
-  background: linear-gradient(135deg, #fff 0%, #3B82F6 50%, #8B5CF6 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.slide-description {
-  font-size: 16px;
-  color: #999;
-  line-height: 1.6;
-  margin-bottom: 32px;
-}
-
-.slide-actions {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.btn-primary {
+.hero-badge {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 14px 28px;
-  background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
-  border: none;
-  border-radius: 12px;
-  color: #fff;
-  font-size: 15px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.3s;
-  box-shadow: 0 4px 20px rgba(59, 130, 246, 0.4);
+  padding: 6px 16px;
+  border-radius: 20px;
+  border: 1px solid rgba(79, 124, 255, 0.2);
+  background: rgba(79, 124, 255, 0.06);
+  font-size: 12px;
+  color: var(--accent);
+  letter-spacing: 0.05em;
+  margin-bottom: 28px;
 }
 
-.btn-primary:hover {
+.badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: badge-pulse 2s ease-in-out infinite;
+}
+
+@keyframes badge-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(79, 124, 255, 0.4); }
+  50% { opacity: 0.6; box-shadow: 0 0 0 6px rgba(79, 124, 255, 0); }
+}
+
+.hero-title {
+  font-size: 52px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  margin: 0 0 18px;
+  line-height: 1.2;
+}
+
+.title-line {
+  background: linear-gradient(135deg, #E8EAFF 0%, #4F7CFF 50%, #34D399 100%);
+  background-size: 200% 200%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: gradient-shift 6s ease infinite;
+}
+
+@keyframes gradient-shift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+.hero-subtitle {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 300;
+  color: var(--text-muted);
+  margin: 0 0 12px;
+  letter-spacing: 0.06em;
+}
+
+.hero-slogan {
+  font-size: 14px;
+  color: var(--text-dim);
+  margin: 0 0 36px;
+  letter-spacing: 0.08em;
+}
+
+/* 能力标签 */
+.hero-tags {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.hero-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 12px;
+  color: var(--tag-color);
+  transition: all 0.3s;
+}
+
+.hero-tag:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--tag-color);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--tag-color) 20%, transparent);
   transform: translateY(-2px);
-  box-shadow: 0 8px 30px rgba(59, 130, 246, 0.5);
 }
 
-.btn-secondary {
-  padding: 14px 28px;
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 12px;
-  color: #fff;
-  font-size: 15px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.3s;
+.hero-tag svg {
+  opacity: 0.8;
 }
 
-.btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.3);
-}
-
-/* 右侧视觉元素 */
-.slide-visual {
+/* 滚动提示 */
+.scroll-hint {
   position: absolute;
-  right: 56px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 2;
+  bottom: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  z-index: 1;
+  animation: float-hint 2.5s ease-in-out infinite;
+}
+.scroll-text { font-size: 11px; color: var(--text-dim); letter-spacing: 0.12em; }
+.scroll-arrow { color: var(--text-dim); }
+@keyframes float-hint {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(8px); }
 }
 
-.visual-card {
+/* ==================== 项目简介 ==================== */
+.intro-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 70vh;
+  padding: 80px 40px;
+}
+
+.intro-decoration {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 56px;
+}
+
+.intro-line-h {
+  width: 60px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(79, 124, 255, 0.3), transparent);
+}
+
+.intro-diamond {
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+  transform: rotate(45deg);
+  opacity: 0.6;
+}
+
+.intro-content { max-width: 640px; text-align: center; }
+
+.intro-line {
+  font-size: 21px;
+  font-weight: 400;
+  line-height: 2.0;
+  color: var(--text-secondary);
+  margin: 0;
+  min-height: 1em;
+}
+
+.intro-highlight {
+  color: var(--accent);
+  font-weight: 500;
+  position: relative;
+}
+
+.intro-highlight::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--accent), transparent);
+  opacity: 0.3;
+}
+
+/* ==================== Bento Grid ==================== */
+.bento-section {
+  padding: 80px 40px;
+}
+
+.bento-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  grid-template-rows: auto auto;
+  gap: 16px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.bento-card {
+  position: relative;
+  border-radius: 20px;
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+  backdrop-filter: blur(20px);
+  padding: 28px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: all 0.4s var(--ease);
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.bento-card:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  transform: translateY(-4px);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.bento-card-glow {
+  position: absolute;
+  top: -60px;
+  right: -60px;
   width: 200px;
   height: 200px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 24px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--glow-color) 8%, transparent), transparent 70%);
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+
+.bento-card:hover .bento-card-glow {
+  opacity: 1.5;
+}
+
+.bento-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--icon-color) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--icon-color) 20%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(20px);
-  animation: float 6s ease-in-out infinite;
+  color: var(--icon-color);
+  margin-bottom: 16px;
 }
 
-.visual-icon {
-  font-size: 64px;
-}
-
-@keyframes float {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-15px);
-  }
-}
-
-/* 轮播指示器 */
-.carousel-indicators {
-  position: absolute;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 8px;
-  z-index: 3;
-}
-
-.indicator {
-  position: relative;
-  width: 48px;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 2px;
-  cursor: pointer;
-  overflow: hidden;
-  transition: background 0.3s;
-}
-
-.indicator:hover {
-  background: rgba(255, 255, 255, 0.3);
-}
-
-.indicator.active {
-  background: rgba(59, 130, 246, 0.4);
-}
-
-.indicator-progress {
-  position: absolute;
-  left: 0;
-  top: 0;
-  height: 100%;
-  background: #3B82F6;
-  border-radius: 2px;
-  transition: width 0.1s linear;
-}
-
-/* 轮播箭头 */
-.carousel-arrow {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 48px;
-  height: 48px;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.3s;
-  z-index: 3;
-  color: #fff;
-}
-
-.carousel-arrow:hover {
-  background: rgba(255, 255, 255, 0.2);
-  border-color: rgba(255, 255, 255, 0.3);
-}
-
-.arrow-prev {
-  left: 20px;
-}
-
-.arrow-next {
-  right: 20px;
-}
-
-/* 快速入口区域 */
-.quick-access-section {
-  padding: 40px 40px 60px;
-}
-
-.section-title {
-  font-size: 24px;
+.bento-title {
+  font-size: 17px;
   font-weight: 600;
-  color: #fff;
-  margin-bottom: 24px;
+  margin: 0 0 6px;
+  color: var(--text-primary);
 }
 
-.quick-cards {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-}
-
-.quick-card {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
-  padding: 28px 24px;
-  text-align: center;
-  cursor: pointer;
-  transition: all 0.3s;
-}
-
-.quick-card:hover {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.15);
-  transform: translateY(-4px);
-}
-
-.quick-icon {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 16px;
-}
-
-.quick-icon svg {
-  color: #fff;
-}
-
-.quick-card h3 {
-  font-size: 16px;
-  font-weight: 600;
-  color: #fff;
-  margin: 0 0 8px;
-}
-
-.quick-card p {
+.bento-desc {
   font-size: 13px;
-  color: #999;
+  color: var(--text-muted);
   margin: 0;
 }
 
-/* 滚动条样式 */
-.main-content::-webkit-scrollbar {
-  width: 8px;
+/* --- 对话卡片预览 --- */
+.chat-preview {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.main-content::-webkit-scrollbar-track {
-  background: #0a0a0a;
+.chat-bubble {
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 12px;
+  max-width: 80%;
 }
 
-.main-content::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
+.chat-user {
+  background: rgba(79, 124, 255, 0.12);
+  color: #a0b8ff;
+  align-self: flex-end;
+  border-bottom-right-radius: 4px;
+}
+
+.chat-ai {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 16px;
+}
+
+.typing-dot {
+  width: 5px;
+  height: 5px;
+  background: var(--text-muted);
+  border-radius: 50%;
+  animation: typing-bounce 1.4s ease-in-out infinite;
+}
+.typing-dot:nth-child(2) { animation-delay: 0.2s; }
+.typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes typing-bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-6px); opacity: 1; }
+}
+
+/* --- Agent 预览 --- */
+.agent-preview {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  position: relative;
+}
+
+.agent-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.node-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dot-color);
+  flex-shrink: 0;
+}
+
+.agent-line {
+  width: 20px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(52, 211, 153, 0.3), rgba(79, 124, 255, 0.3));
+  flex-shrink: 0;
+}
+
+.agent-pulse {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  background: #34D399;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  animation: agent-flow 3s ease-in-out infinite;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.6);
+}
+
+@keyframes agent-flow {
+  0% { left: 5%; opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { left: 92%; opacity: 0; }
+}
+
+/* --- 绘图预览 --- */
+.image-preview {
+  margin-top: 20px;
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.color-swatch {
+  width: 16px;
   border-radius: 4px;
+  animation: swatch-grow 3s ease-in-out infinite;
 }
 
-.main-content::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.3);
+.swatch-1 { height: 32px; background: linear-gradient(180deg, #FF6B9D, #FF8A65); animation-delay: 0s; }
+.swatch-2 { height: 48px; background: linear-gradient(180deg, #A78BFA, #6366F1); animation-delay: 0.3s; }
+.swatch-3 { height: 40px; background: linear-gradient(180deg, #34D399, #059669); animation-delay: 0.6s; }
+.swatch-4 { height: 24px; background: linear-gradient(180deg, #FFB347, #F59E0B); animation-delay: 0.9s; }
+
+@keyframes swatch-grow {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.3); }
 }
 
-/* 响应式设计 */
-@media (max-width: 1024px) {
-  .carousel-container {
-    height: 360px;
-  }
-
-  .slide-title {
-    font-size: 32px;
-  }
-
-  .slide-visual {
-    display: none;
-  }
-
-  .quick-cards {
-    grid-template-columns: 1fr;
-  }
+.image-frame {
+  flex: 1;
+  height: 56px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
+.image-gradient {
+  width: 300%;
+  height: 100%;
+  background: linear-gradient(90deg, #FF6B9D, #A78BFA, #4F7CFF, #34D399, #FFB347, #FF6B9D);
+  animation: gradient-scroll 8s linear infinite;
+}
+
+@keyframes gradient-scroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-66.67%); }
+}
+
+/* --- 视频预览 --- */
+.video-preview {
+  margin-top: 20px;
+}
+
+.video-screen {
+  height: 48px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 0 12px;
+}
+
+.video-wave {
+  flex: 1;
+  border-radius: 2px 2px 0 0;
+  animation: wave-pulse 2s ease-in-out infinite;
+}
+
+.wave-1 { background: rgba(255, 179, 71, 0.3); height: 60%; animation-delay: 0s; }
+.wave-2 { background: rgba(255, 179, 71, 0.5); height: 80%; animation-delay: 0.3s; }
+.wave-3 { background: rgba(255, 179, 71, 0.2); height: 40%; animation-delay: 0.6s; }
+
+@keyframes wave-pulse {
+  0%, 100% { height: var(--h, 60%); }
+  50% { height: calc(var(--h, 60%) * 0.4); }
+}
+
+.wave-1 { --h: 60%; }
+.wave-2 { --h: 80%; }
+.wave-3 { --h: 40%; }
+
+.video-timeline {
+  position: relative;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 2px;
+  margin-top: 10px;
+  overflow: visible;
+}
+
+.timeline-progress {
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(90deg, #FFB347, #FF8A65);
+  border-radius: 2px;
+  animation: timeline-move 4s ease-in-out infinite;
+}
+
+.timeline-dot {
+  position: absolute;
+  top: 50%;
+  left: 40%;
+  width: 8px;
+  height: 8px;
+  background: #FFB347;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 8px rgba(255, 179, 71, 0.5);
+  animation: timeline-move-dot 4s ease-in-out infinite;
+}
+
+@keyframes timeline-move {
+  0%, 100% { width: 20%; }
+  50% { width: 75%; }
+}
+
+@keyframes timeline-move-dot {
+  0%, 100% { left: 20%; }
+  50% { left: 75%; }
+}
+
+/* ==================== 技术栈 ==================== */
+.stack-section {
+  padding: 80px 40px 100px;
+}
+
+.stack-visual {
+  max-width: 600px;
+  margin: 0 auto 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+.stack-layer {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  padding: 16px 0;
+}
+
+.layer-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-dim);
+  letter-spacing: 0.1em;
+  min-width: 60px;
+  text-align: right;
+}
+
+.layer-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.layer-tag {
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transition: all 0.25s;
+  cursor: default;
+}
+
+.layer-tag:hover {
+  color: var(--accent);
+  border-color: rgba(79, 124, 255, 0.3);
+  background: rgba(79, 124, 255, 0.06);
+  box-shadow: 0 0 16px rgba(79, 124, 255, 0.1);
+}
+
+.stack-connector {
+  display: flex;
+  justify-content: center;
+  padding-left: 80px;
+}
+
+.stack-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.footer-line {
+  width: 40px;
+  height: 1px;
+  background: var(--border-subtle);
+  margin-bottom: 16px;
+}
+
+.footer-text {
+  font-size: 13px;
+  color: var(--text-dim);
+  letter-spacing: 0.12em;
+  margin: 0;
+}
+
+.footer-sub {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin: 0;
+  opacity: 0.5;
+}
+
+/* ==================== 滚动条 ==================== */
+.main-content::-webkit-scrollbar { width: 5px; }
+.main-content::-webkit-scrollbar-track { background: transparent; }
+.main-content::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.08); border-radius: 3px; }
+.main-content::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.15); }
+
+/* ==================== 响应式 ==================== */
 @media (max-width: 768px) {
-  .sidebar {
-    width: 70px;
-  }
-
-  .carousel-section {
-    padding: 16px 20px;
-  }
-
-  .carousel-container {
-    height: 320px;
-  }
-
-  .carousel-slide {
-    padding: 32px 24px;
-  }
-
-  .slide-title {
-    font-size: 28px;
-  }
-
-  .slide-description {
-    font-size: 14px;
-  }
-
-  .carousel-arrow {
-    width: 40px;
-    height: 40px;
-  }
-
-  .arrow-prev {
-    left: 12px;
-  }
-
-  .arrow-next {
-    right: 12px;
-  }
-
-  .quick-access-section {
-    padding: 24px 20px 40px;
-  }
+  .header { padding: 16px 20px; }
+  .hero-title { font-size: 34px; }
+  .hero-subtitle { font-size: 15px; }
+  .hero-tags { gap: 8px; }
+  .hero-tag { padding: 5px 10px; font-size: 11px; }
+  .intro-section { padding: 60px 24px; }
+  .intro-line { font-size: 17px; }
+  .bento-section { padding: 60px 20px; }
+  .bento-grid { grid-template-columns: 1fr; }
+  .bento-card { min-height: 180px; }
+  .agent-preview { flex-wrap: wrap; gap: 6px; }
+  .agent-line { display: none; }
+  .stack-section { padding: 60px 20px 80px; }
+  .stack-layer { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .layer-label { text-align: left; }
+  .stack-connector { padding-left: 0; }
 }
 </style>

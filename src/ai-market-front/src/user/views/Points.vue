@@ -236,8 +236,10 @@ import { useRouter } from 'vue-router'
 import { AppSidebar, UserDropdown } from '@/components'
 import { authApi } from '@/shared/api'
 import { GradientButton } from '@/shared/components'
+import { useToast } from '@/shared/composables/useToast'
 import { useUserStore } from '@/stores'
 
+const toast = useToast()
 const router = useRouter()
 const userStore = useUserStore()
 
@@ -390,17 +392,17 @@ const handleRecharge = async () => {
     if (response.code === 200) {
       // 充值成功
       const bonusPoints = selectedPackageData.value.bonus || 0
-      alert(`充值成功！获得 ${selectedPackageData.value.points + bonusPoints} 积分`)
+      toast.success(`充值成功！获得 ${selectedPackageData.value.points + bonusPoints} 积分`)
       await loadPointsInfo()
       // 等待 Vue 的响应式系统完成更新
       await nextTick()
       showRechargeDialog.value = false
     } else {
-      alert(response.message || '充值失败，请重试')
+      toast.error(response.message || '充值失败，请重试')
     }
   } catch (error) {
     console.error('充值失败:', error)
-    alert('充值失败，请重试')
+    toast.error('充值失败，请重试')
   } finally {
     rechargeLoading.value = false
   }

@@ -6,6 +6,7 @@ import com.zy.aiIntelligent.domain.auth.service.TokenService;
 import com.zy.aiIntelligent.domain.auth.vo.LoginVO;
 import com.zy.aiIntelligent.domain.auth.vo.RegisterVO;
 import com.zy.aiIntelligent.domain.auth.vo.UserInfoVO;
+import com.zy.aiIntelligent.domain.user.vo.AdminLoginCmd;
 import com.zy.aiIntelligent.domain.user.vo.UserLoginCmd;
 import com.zy.aiIntelligent.domain.user.vo.UserRegisterCmd;
 import com.zy.aiIntelligent.infrastructure.sms.SmsService;
@@ -41,8 +42,18 @@ public class AuthController {
      */
     @PostMapping("/login")
     public Result<LoginVO> login(@Valid @RequestBody UserLoginCmd cmd, HttpServletRequest request) {
-        log.info("用户登录请求，username: {}", cmd.getUsername());
+        log.info("用户登录请求，phone: {}", cmd.getPhone());
         LoginVO loginVO = authService.login(cmd, request);
+        return Result.success(loginVO);
+    }
+
+    /**
+     * 管理员登录
+     */
+    @PostMapping("/admin/login")
+    public Result<LoginVO> adminLogin(@Valid @RequestBody AdminLoginCmd cmd, HttpServletRequest request) {
+        log.info("管理员登录请求，username: {}", cmd.getUsername());
+        LoginVO loginVO = authService.adminLogin(cmd, request);
         return Result.success(loginVO);
     }
 

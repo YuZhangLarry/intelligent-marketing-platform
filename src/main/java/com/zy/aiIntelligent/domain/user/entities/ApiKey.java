@@ -1,10 +1,12 @@
 package com.zy.aiIntelligent.domain.user.entities;
 
 import com.baomidou.mybatisplus.annotation.*;
-import lombok.AllArgsConstructor;
+import com.zy.aiIntelligent.shared.entities.BaseEntity;
 import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
 
 import java.time.LocalDateTime;
 
@@ -15,12 +17,11 @@ import java.time.LocalDateTime;
  * @since 2026-03-20
  */
 @Data
-@Builder
+@SuperBuilder
 @NoArgsConstructor
-@AllArgsConstructor
-
+@EqualsAndHashCode(callSuper = true)
 @TableName("api_key")
-public class ApiKey {
+public class ApiKey extends BaseEntity {
 
     /**
      * 主键ID
@@ -41,11 +42,13 @@ public class ApiKey {
     /**
      * 密钥（加密存储）
      */
+    @TableField("access_key")
     private String accessKey;
 
     /**
      * 密钥后缀（用于显示）
      */
+    @TableField("key_suffix")
     private String keySuffix;
 
     /**
@@ -56,16 +59,19 @@ public class ApiKey {
     /**
      * 过期时间（null表示永不过期）
      */
+    @TableField("expires_at")
     private LocalDateTime expiresAt;
 
     /**
      * 最后使用时间
      */
+    @TableField("last_used_at")
     private LocalDateTime lastUsedAt;
 
     /**
      * 使用次数
      */
+    @TableField("usage_count")
     private Integer usageCount;
 
     /**
@@ -74,18 +80,9 @@ public class ApiKey {
     private Integer status;
 
     /**
-     * 是否删除
+     * 覆盖父类deleted字段，使@SuperBuilder正确处理默认值
      */
+    @Builder.Default
     @TableLogic
-    private Boolean deleted;
-
-    /**
-     * 创建时间
-     */
-    private LocalDateTime createdAt;
-
-    /**
-     * 更新时间
-     */
-    private LocalDateTime updatedAt;
+    private Boolean deleted = false;
 }

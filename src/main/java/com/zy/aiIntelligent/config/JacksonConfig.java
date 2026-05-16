@@ -16,18 +16,34 @@ import org.springframework.context.annotation.Primary;
 @Configuration
 public class JacksonConfig {
 
+    /**
+     * 主要的 ObjectMapper（美化输出，用于API响应）
+     */
     @Bean
     @Primary
     public ObjectMapper objectMapper() {
         ObjectMapper mapper = new ObjectMapper();
-        // 注册 JavaTimeModule 以支持 LocalDateTime 等类型
         mapper.registerModule(new JavaTimeModule());
-        // 禁用将日期写为时间戳
         mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-        // 包含非空字段
         mapper.setSerializationInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL);
-        // 美化输出（可选，开发环境便于调试）
         mapper.enable(SerializationFeature.INDENT_OUTPUT);
+        return mapper;
+    }
+
+    /**
+     * SSE 专用的紧凑型 ObjectMapper（单行JSON，用于流式响应）
+     *
+     * SSE 协议要求每个 data 行包含完整的 JSON 对象，不能有多行格式
+     * 使用此 ObjectMapper 可以确保 JSON 序列化为单行格式
+     */
+    @Bean("sseObjectMapper")
+    public ObjectMapper sseObjectMapper() {
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModule(new JavaTimeModule());
+        mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        mapper.setSerializationInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL);
+        // 关键：禁用美化输出，确保JSON为单行格式
+        mapper.disable(SerializationFeature.INDENT_OUTPUT);
         return mapper;
     }
 }

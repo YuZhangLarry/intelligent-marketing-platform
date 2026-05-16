@@ -178,6 +178,26 @@ public class AgentStreamResponse {
     }
 
     /**
+     * 创建工具调用结果响应（支持结构化输出：表格、文件下载等）
+     */
+    public static AgentStreamResponse toolResult(String toolName, String status, String outputType,
+                                                  Map<String, Object> outputData) {
+        ToolCall toolCall = ToolCall.builder()
+                .name(toolName)
+                .status(status)
+                .outputType(outputType)
+                .outputData(outputData)
+                .build();
+        List<ToolCall> tools = new ArrayList<>();
+        tools.add(toolCall);
+        return AgentStreamResponse.builder()
+                .type("tool")
+                .toolCalls(tools)
+                .isEnd(false)
+                .build();
+    }
+
+    /**
      * 创建信息请求响应
      */
     public static AgentStreamResponse infoRequest(List<String> missingFields, String promptMessage, Map<String, Object> extractedInfo) {
@@ -215,10 +235,11 @@ public class AgentStreamResponse {
     /**
      * 创建结束响应
      */
-    public static AgentStreamResponse end(String conversationId) {
+    public static AgentStreamResponse end(String sessionId) {
         return AgentStreamResponse.builder()
                 .type("end")
-                .conversationId(conversationId)
+                .sessionId(sessionId)
+                .conversationId(sessionId)
                 .isEnd(true)
                 .build();
     }
@@ -262,6 +283,10 @@ public class AgentStreamResponse {
         private Map<String, Object> input;
         private String output;
         private Long duration;
+        /** 输出类型: table, file, text */
+        private String outputType;
+        /** 结构化输出数据（表格数据、文件下载信息等） */
+        private Map<String, Object> outputData;
     }
 
     /**
@@ -343,10 +368,31 @@ public class AgentStreamResponse {
                         legacyTool.setStatus(tool.getStatus());
                         legacyTool.setInput(tool.getInput());
                         legacyTool.setOutput(tool.getOutput());
+                        legacyTool.setOutputType(tool.getOutputType());
+                        legacyTool.setOutputData(tool.getOutputData());
                         return legacyTool;
                     })
                     .collect(Collectors.toList());
             response.setToolCalls(legacyTools);
+        }
+
+        // 转换info_request相关字段
+        response.setSessionId(this.sessionId);
+        response.setMissingFields(this.missingFields);
+        response.setPromptMessage(this.promptMessage);
+        response.setExtractedInfo(this.extractedInfo);
+
+        // 转换result
+        if (this.result != null) {
+            Map<String, Object> resultMap = new java.util.HashMap<>();
+            resultMap.put("status", this.result.getStatus());
+            resultMap.put("resultType", this.result.getResultType());
+            resultMap.put("content", this.result.getContent());
+            resultMap.put("data", this.result.getData());
+            resultMap.put("score", this.result.getScore());
+            resultMap.put("feedback", this.result.getFeedback());
+            resultMap.put("metadata", this.result.getMetadata());
+            response.setResult(resultMap);
         }
 
         return response;

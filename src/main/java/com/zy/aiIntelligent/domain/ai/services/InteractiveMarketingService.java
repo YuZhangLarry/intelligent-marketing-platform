@@ -3,8 +3,19 @@ package com.zy.aiIntelligent.domain.ai.services;
 import cn.dev33.satoken.stp.StpUtil;
 import com.alibaba.cloud.ai.graph.CompiledGraph;
 import com.alibaba.cloud.ai.graph.OverAllState;
+import com.zy.aiIntelligent.domain.ai.chain.AiRequestChain;
+import com.zy.aiIntelligent.domain.ai.chain.AiRequestContext;
+import com.zy.aiIntelligent.domain.ai.entities.AiMessage;
+import com.zy.aiIntelligent.domain.ai.entities.ChatBot;
+import com.zy.aiIntelligent.domain.ai.enums.FunctionType;
+import com.zy.aiIntelligent.domain.ai.enums.MessageRole;
+import com.zy.aiIntelligent.domain.ai.enums.ModeType;
+import com.zy.aiIntelligent.domain.ai.repositories.AiMessageMapper;
+import com.zy.aiIntelligent.domain.ai.service.ChatBotService;
 import com.zy.aiIntelligent.domain.ai.services.agent.MarketingStrategyAgent;
 import com.zy.aiIntelligent.domain.ai.services.node.MarketingInfoExtractionNode;
+import com.zy.aiIntelligent.domain.points.enums.PointsSource;
+import com.zy.aiIntelligent.shared.exception.BusinessException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
@@ -34,8 +45,17 @@ public class InteractiveMarketingService {
     @Resource
     private MarketingSessionManager sessionManager;
 
+    @Resource
+    private AiMessageMapper aiMessageMapper;
+
+    @Resource
+    private ChatBotService chatBotService;
+
     @Autowired
     private ChatModel chatModel;
+
+    @Resource
+    private AiRequestChain aiRequestChain;
 
     /**
      * 会话状态
@@ -152,12 +172,31 @@ public class InteractiveMarketingService {
 
         log.info("开始新的营销助手会话，sessionId: {}, userId: {}, 首条消息: {}", sessionId, userId, userMessage);
 
+        // 违禁词检查 + 积分扣除（责任链）
+        aiRequestChain.execute(AiRequestContext.builder()
+                .userId(userId)
+                .content(userMessage)
+                .pointsConfigKey("ai.marketing_cost_per_request")
+                .defaultPointsCost(5)
+                .pointsSource(PointsSource.AI_MARKETING)
+                .refId(sessionId)
+                .refType("INTERACTIVE_MARKETING")
+                .insufficientMessage("积分不足，营销策略生成需要%d积分，请先充值")
+                .remarkTemplate("AI营销策略生成消耗%d积分")
+                .build());
+
         // 创建会话状态
         SessionState sessionState = new SessionState(sessionId, userId);
         sessions.put(sessionId, sessionState);
 
         // 执行信息提取
-        return processMessage(sessionId, userId, userMessage, new HashMap<>(), false);
+        ChatResponse response = processMessage(sessionId, userId, userMessage, new HashMap<>(), false);
+
+        // 保存消息到数据库
+        String botId = getMarketingBotId();
+        saveMessages(userId, botId, userMessage, response.getReply());
+
+        return response;
     }
 
     /**
@@ -173,7 +212,19 @@ public class InteractiveMarketingService {
 
         log.debug("处理消息，sessionId: {}, message: {}", sessionId, message);
 
-        return processMessage(sessionId, sessionState.userId, message, sessionState.extractedInfo, true);
+        // 违禁词检查（仅敏感词，不扣积分 - 同一会话只在首次扣积分）
+        aiRequestChain.execute(AiRequestContext.builder()
+                .userId(sessionState.userId)
+                .content(message)
+                .build());
+
+        ChatResponse response = processMessage(sessionId, sessionState.userId, message, sessionState.extractedInfo, true);
+
+        // 保存消息到数据库
+        String botId = getMarketingBotId();
+        saveMessages(sessionState.userId, botId, message, response.getReply());
+
+        return response;
     }
 
     /**
@@ -426,4 +477,46 @@ public class InteractiveMarketingService {
         }
         throw new IllegalStateException("不支持的用户ID类型: " + loginId.getClass());
     }
+
+    /**
+     * 获取或查找营销策略机器人的botId
+     */
+    private String getMarketingBotId() {
+        java.util.List<ChatBot> bots = chatBotService.getBotsByFunctionType(FunctionType.STRATEGY_ANALYSIS);
+        if (bots != null && !bots.isEmpty()) {
+            return bots.get(0).getBotId();
+        }
+        return null;
+    }
+
+    /**
+     * 保存用户消息和助手回复到ai_message表
+     */
+    private void saveMessages(Long userId, String botId, String userMessage, String assistantReply) {
+        if (botId == null) return;
+        try {
+            AiMessage userMsg = new AiMessage();
+            userMsg.setUserId(userId);
+            userMsg.setBotId(botId);
+            userMsg.setModeType(ModeType.AGENT);
+            userMsg.setFunctionType(FunctionType.STRATEGY_ANALYSIS);
+            userMsg.setContent(userMessage);
+            userMsg.setRole(MessageRole.USER);
+            userMsg.setTokens(0);
+            aiMessageMapper.insert(userMsg);
+
+            AiMessage assistantMsg = new AiMessage();
+            assistantMsg.setUserId(userId);
+            assistantMsg.setBotId(botId);
+            assistantMsg.setModeType(ModeType.AGENT);
+            assistantMsg.setFunctionType(FunctionType.STRATEGY_ANALYSIS);
+            assistantMsg.setContent(assistantReply);
+            assistantMsg.setRole(MessageRole.ASSISTANT);
+            assistantMsg.setTokens(0);
+            aiMessageMapper.insert(assistantMsg);
+        } catch (Exception e) {
+            log.error("保存交互式营销消息失败", e);
+        }
+    }
+
 }

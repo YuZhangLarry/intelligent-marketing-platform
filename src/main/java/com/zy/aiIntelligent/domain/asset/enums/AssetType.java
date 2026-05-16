@@ -11,11 +11,6 @@ import lombok.Getter;
 @Getter
 public enum AssetType {
     /**
-     * 文本
-     */
-    TEXT(1, "文本"),
-
-    /**
      * 图片
      */
     IMAGE(2, "图片"),
@@ -23,12 +18,7 @@ public enum AssetType {
     /**
      * 视频
      */
-    VIDEO(3, "视频"),
-
-    /**
-     * 音频
-     */
-    AUDIO(4, "音频");
+    VIDEO(3, "视频");
 
     private final Integer code;
     private final String description;

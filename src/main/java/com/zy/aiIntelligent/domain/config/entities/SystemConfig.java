@@ -1,11 +1,12 @@
 package com.zy.aiIntelligent.domain.config.entities;
 
-import com.baomidou.mybatisplus.annotation.TableField;
-import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.AllArgsConstructor;
+import com.baomidou.mybatisplus.annotation.*;
+import com.zy.aiIntelligent.shared.entities.BaseEntity;
 import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -17,72 +18,72 @@ import java.time.LocalDateTime;
  * @since 2026-03-30
  */
 @Data
-@Builder
+@SuperBuilder
 @NoArgsConstructor
-@AllArgsConstructor
+@EqualsAndHashCode(callSuper = true)
 @TableName("system_config")
-public class SystemConfig {
+public class SystemConfig extends BaseEntity {
 
     /**
      * 主键ID
      */
+    @TableId(value = "id", type = IdType.AUTO)
     private Long id;
 
     /**
      * 配置键
      */
+    @TableField("config_key")
     private String configKey;
 
     /**
      * 配置值
      */
+    @TableField("config_value")
     private String configValue;
 
     /**
      * 配置类型：STRING、INTEGER、DECIMAL、BOOLEAN、JSON
      */
+    @TableField("config_type")
     private String configType;
 
     /**
      * 配置分组：POINTS、RECHARGE、SYSTEM、AI、LEVEL、CONTENT等
      */
+    @TableField("config_group")
     private String configGroup;
 
     /**
      * 配置名称
      */
+    @TableField("config_name")
     private String configName;
 
     /**
      * 配置描述
      */
+    @TableField("config_desc")
     private String configDesc;
 
     /**
      * 是否公开（前端可获取）
      */
+    @TableField("is_public")
     private Boolean isPublic;
 
     /**
      * 排序序号
      */
+    @TableField("sort_order")
     private Integer sortOrder;
 
     /**
-     * 创建时间
+     * 覆盖父类deleted字段，使@SuperBuilder正确处理默认值
      */
-    private LocalDateTime createdAt;
-
-    /**
-     * 更新时间
-     */
-    private LocalDateTime updatedAt;
-
-    /**
-     * 逻辑删除标识
-     */
-    @TableField(select = false)
-    private Boolean deleted;
+    @Builder.Default
+    @TableLogic
+    private Boolean deleted = false;
 
     /**
      * 配置类型枚举

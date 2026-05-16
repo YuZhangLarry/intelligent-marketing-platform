@@ -19,24 +19,28 @@ import lombok.NoArgsConstructor;
 public class UserLoginCmd {
 
     /**
-     * 用户名
+     * 手机号
      */
-    @NotBlank(message = "用户名不能为空")
-    private String username;
+    @NotBlank(message = "手机号不能为空")
+    private String phone;
 
     /**
-     * 密码
+     * 密码（PASSWORD模式必填）
      */
-    @NotBlank(message = "密码不能为空")
     private String password;
 
     /**
-     * 验证码
+     * 用户名（可选，兼容旧版密码登录场景）
      */
-    private String captcha;
+    private String username;
 
     /**
-     * 验证码key
+     * 登录方式：PASSWORD / SMS，默认PASSWORD
      */
-    private String captchaKey;
+    private String loginType;
+
+    /**
+     * 短信验证码（SMS模式必填）
+     */
+    private String code;
 }

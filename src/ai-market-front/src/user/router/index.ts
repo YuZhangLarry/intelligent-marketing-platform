@@ -56,11 +56,6 @@ const routes: RouteRecordRaw[] = [
     name: 'Profile',
     component: () => import('@/user/views/Profile.vue')
   },
-  {
-    path: '/competitor',
-    name: 'Competitor',
-    component: () => import('@/user/views/Competitor.vue')
-  }
 ]
 
 export default routes

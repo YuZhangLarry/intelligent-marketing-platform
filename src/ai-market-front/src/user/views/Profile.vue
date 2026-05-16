@@ -5,182 +5,136 @@
 
     <!-- 主内容区 -->
     <main class="main-content">
-      <!-- 顶部导航 -->
-      <header class="profile-header">
-        <div class="header-content">
-          <button class="back-btn" @click="router.back()">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="15 18 9 12 15 6"/>
-              <line x1="9" y1="12" x2="21" y2="12"/>
-            </svg>
-          </button>
-          <h1 class="page-title">个人中心</h1>
+      <!-- 装饰背景元素 -->
+      <div class="bg-decoration">
+        <div class="decoration-orb orb-1"></div>
+        <div class="decoration-orb orb-2"></div>
+        <div class="decoration-orb orb-3"></div>
+      </div>
+
+      <!-- 内容网格 -->
+      <div class="content-grid">
+        <!-- 左上：头像卡片 -->
+        <div class="card avatar-card">
+          <div class="card-glow"></div>
+          <div class="avatar-section">
+            <div class="avatar-wrapper">
+              <img :src="userInfo.avatar" :alt="userInfo.name" @error="handleImageError">
+              <button class="avatar-edit" @click="showAvatarDialog = true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 20h9"/>
+                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 9.5-9.5z"/>
+                </svg>
+              </button>
+            </div>
+            <h2 class="user-name">{{ userInfo.name }}</h2>
+            <p class="user-email">{{ userInfo.email || '未设置邮箱' }}</p>
+          </div>
         </div>
-        <UserDropdown />
-      </header>
 
-      <!-- 内容区域 -->
-      <div class="content-wrapper">
-        <!-- 左侧个人信息卡片 -->
-        <aside class="profile-sidebar">
-          <!-- 个人信息卡 -->
-          <div class="profile-card">
-            <div class="profile-cover">
-              <div class="cover-pattern"></div>
+        <!-- 右上：积分卡片 -->
+        <div class="card points-card">
+          <div class="card-glow" style="background: linear-gradient(135deg, #F59E0B, #EF4444);"></div>
+          <div class="points-header">
+            <div class="points-icon">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+              </svg>
             </div>
-            <div class="profile-avatar-wrapper">
-              <div class="profile-avatar">
-                <img :src="userInfo.avatar" :alt="userInfo.name">
-                <button class="avatar-edit" @click="showAvatarDialog = true" title="更换头像">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M12 20h9"/>
-                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 9.5-9.5z"/>
-                  </svg>
-                </button>
-              </div>
-              <div class="vip-badge" :class="`vip-${userInfo.vipLevel}`">{{ userInfo.vipText }}</div>
+            <div class="points-info">
+              <span class="points-label">当前积分</span>
+              <span class="points-value">{{ memberInfo.points }}</span>
             </div>
-            <h3 class="profile-name">{{ userInfo.name }}</h3>
-            <p class="profile-company" v-if="userInfo.email">{{ userInfo.email }}</p>
-            <p class="profile-bio">{{ userInfo.bio }}</p>
+          </div>
+          <div class="level-bar">
+            <div class="level-progress" :style="{ width: Math.min((userStore.pointsInfo?.level || 1) * 10, 100) + '%' }"></div>
+          </div>
+          <div class="level-text">Lv.{{ userStore.pointsInfo?.level || 1 }}</div>
+          <button class="recharge-btn" @click="router.push('/points')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/>
+              <path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/>
+            </svg>
+            充值积分
+          </button>
+        </div>
 
-            <!-- 统计数据 -->
-            <div class="profile-stats">
-              <div class="stat-item">
-                <span class="stat-value">{{ memberInfo.points }}</span>
-                <span class="stat-label">积分</span>
-              </div>
-              <div class="stat-divider"></div>
-              <div class="stat-item">
-                <span class="stat-value">{{ userStore.pointsInfo?.level || 1 }}</span>
-                <span class="stat-label">等级</span>
+        <!-- 右侧：个人信息展示 -->
+        <div class="card info-card">
+          <div class="card-header">
+            <h3>个人信息</h3>
+            <button class="edit-link" @click="showEditDialog = true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+              </svg>
+              编辑
+            </button>
+          </div>
+          <div class="info-grid">
+            <div class="info-item">
+              <span class="info-icon">👤</span>
+              <div class="info-details">
+                <span class="info-label">用户名</span>
+                <span class="info-value">{{ userInfo.username }}</span>
               </div>
             </div>
+            <div class="info-item">
+              <span class="info-icon">✨</span>
+              <div class="info-details">
+                <span class="info-label">昵称</span>
+                <span class="info-value">{{ userInfo.nickname || '未设置' }}</span>
+              </div>
+            </div>
+            <div class="info-item">
+              <span class="info-icon">📧</span>
+              <div class="info-details">
+                <span class="info-label">邮箱</span>
+                <span class="info-value">{{ userInfo.email || '未设置' }}</span>
+              </div>
+            </div>
+            <div class="info-item">
+              <span class="info-icon">🆔</span>
+              <div class="info-details">
+                <span class="info-label">真实姓名</span>
+                <span class="info-value">{{ userInfo.realName || '未设置' }}</span>
+              </div>
+            </div>
+          </div>
 
-            <!-- 操作按钮 -->
-            <div class="profile-actions">
-              <Button type="primary" block size="medium" @click="showEditDialog = true">
+          <!-- 快捷操作（内嵌在个人信息卡片中） -->
+          <div class="quick-actions-section">
+            <h4 class="section-title">快捷操作</h4>
+            <div class="inline-actions">
+              <button class="inline-action-btn" @click="showEditDialog = true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
                   <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
                 </svg>
                 编辑资料
-              </Button>
-              <Button type="ghost" block size="medium" @click="router.push('/recharge')">
+              </button>
+              <button class="inline-action-btn" @click="showAvatarDialog = true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/>
-                  <path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/>
-                  <path d="M18 12a2 2 0 0 0 0 4h4a2 2 0 0 0 0-4h-4z"/>
+                  <rect x="3" y="3" width="18" height="18" rx="2"/>
+                  <circle cx="8.5" cy="8.5" r="1.5"/>
+                  <path d="M21 15l-5-5L5 21"/>
                 </svg>
-                充值积分
-              </Button>
-            </div>
-          </div>
-
-          <!-- 积分余额卡片 -->
-          <div class="storage-card">
-            <div class="storage-header">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 9v7m4-6v6"/>
-                <path d="M3 21v-8a2 2 0 0 1 .56-1.43l6.28-6.28a2 2 0 0 1 2.83 0l6.44 6.44A2 2 0 0 1 21 13z"/>
-              </svg>
-              <span>积分余额</span>
-            </div>
-            <div class="storage-bar">
-              <div class="storage-progress" :style="{ width: Math.min(memberInfo.points / 10, 100) + '%' }"></div>
-            </div>
-            <div class="storage-info">
-              <span class="storage-used">{{ memberInfo.points }} 积分</span>
-              <span class="storage-total">等级 {{ userStore.pointsInfo?.level || 1 }}</span>
-            </div>
-          </div>
-        </aside>
-
-        <!-- 右侧内容区 -->
-        <div class="profile-main">
-          <div class="settings-content">
-            <!-- 基本信息 -->
-            <div class="settings-section">
-              <h3 class="section-title">个人信息</h3>
-              <div class="settings-list">
-                <div class="settings-item-info">
-                  <div class="info-row">
-                    <span class="info-label">用户名</span>
-                    <span class="info-value">{{ userInfo.username }}</span>
-                  </div>
-                </div>
-                <div class="settings-item-info">
-                  <div class="info-row">
-                    <span class="info-label">昵称</span>
-                    <span class="info-value">{{ userInfo.nickname || '未设置' }}</span>
-                  </div>
-                </div>
-                <div class="settings-item-info">
-                  <div class="info-row">
-                    <span class="info-label">邮箱</span>
-                    <span class="info-value">{{ userInfo.email || '未设置' }}</span>
-                  </div>
-                </div>
-                <div class="settings-item-info">
-                  <div class="info-row">
-                    <span class="info-label">真实姓名</span>
-                    <span class="info-value">{{ userInfo.realName || '未设置' }}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- 账号设置 -->
-            <div class="settings-section">
-              <h3 class="section-title">账号设置</h3>
-              <div class="settings-list">
-                <div class="settings-item" @click="showEditDialog = true">
-                  <div class="item-icon">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                      <circle cx="12" cy="7" r="4"/>
-                    </svg>
-                  </div>
-                  <div class="item-content">
-                    <h4>编辑资料</h4>
-                    <p>修改昵称、邮箱、真实姓名等</p>
-                  </div>
-                  <svg class="item-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="9 18 15 12 9 6"/>
-                  </svg>
-                </div>
-                <div class="settings-item" @click="showAvatarDialog = true">
-                  <div class="item-icon">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-                      <circle cx="8.5" cy="8.5" r="1.5"/>
-                      <path d="M21 15l-5-5L5 21"/>
-                    </svg>
-                  </div>
-                  <div class="item-content">
-                    <h4>更换头像</h4>
-                    <p>上传或修改您的头像图片</p>
-                  </div>
-                  <svg class="item-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="9 18 15 12 9 6"/>
-                  </svg>
-                </div>
-                <div class="settings-item" @click="showPasswordDialog = true">
-                  <div class="item-icon">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                    </svg>
-                  </div>
-                  <div class="item-content">
-                    <h4>修改密码</h4>
-                    <p>更改您的登录密码</p>
-                  </div>
-                  <svg class="item-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="9 18 15 12 9 6"/>
-                  </svg>
-                </div>
-              </div>
+                更换头像
+              </button>
+              <button class="inline-action-btn" @click="showPasswordDialog = true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="11" width="18" height="11" rx="2"/>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+                修改密码
+              </button>
+              <button class="inline-action-btn" @click="router.push('/assets')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 9v7m4-6v6"/>
+                  <path d="M3 21v-8a2 2 0 0 1 .56-1.43l6.28-6.28a2 2 0 0 1 2.83 0l6.44 6.44A2 2 0 0 1 21 13z"/>
+                </svg>
+                我的资产
+              </button>
             </div>
           </div>
         </div>
@@ -246,7 +200,7 @@
             取消
           </Button>
         </div>
-        <p class="upload-tip">支持 JPG、PNG 格式，建议尺寸 200x200 像素，最大5MB</p>
+        <p class="upload-tip">支持 JPG、PNG 格式，建议尺寸 200x200 像素，最大10MB</p>
       </div>
     </Dialog>
 
@@ -281,7 +235,9 @@ import { useRouter } from 'vue-router'
 import { AppSidebar, UserDropdown, Dialog, Button } from '@/components'
 import { useUserStore } from '@/stores'
 import { authApi, fileApi } from '@/shared/api'
+import { useToast } from '@/shared/composables/useToast'
 
+const toast = useToast()
 const router = useRouter()
 const userStore = useUserStore()
 
@@ -351,13 +307,13 @@ const handleSaveProfile = async () => {
     // 刷新用户信息
     await userStore.getUserInfo()
     showEditDialog.value = false
-    alert('保存成功')
+    toast.success('保存成功')
   } catch (error: any) {
     console.error('保存失败:', error)
     if (error.response?.data?.message) {
-      alert(error.response.data.message)
+      toast.error(error.response.data.message)
     } else {
-      alert('保存失败，请重试')
+      toast.error('保存失败，请重试')
     }
   }
 }
@@ -383,14 +339,14 @@ const handleAvatarSelect = async (event: Event) => {
   // 验证文件类型
   const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
   if (!allowedTypes.includes(file.type)) {
-    alert('请选择 JPG、PNG、GIF 或 WEBP 格式的图片')
+    toast.warning('请选择 JPG、PNG、GIF 或 WEBP 格式的图片')
     return
   }
 
-  // 验证文件大小（限制为 5MB）
-  const maxSize = 5 * 1024 * 1024
+  // 验证文件大小（限制为 10MB）
+  const maxSize = 10 * 1024 * 1024
   if (file.size > maxSize) {
-    alert('图片大小不能超过 5MB')
+    toast.warning('图片大小不能超过 10MB')
     return
   }
 
@@ -423,14 +379,14 @@ const uploadAvatar = async (file: File) => {
 
       showAvatarDialog.value = false
       previewAvatar.value = ''
-      alert('头像上传成功')
+      toast.success('头像上传成功')
     } else {
       throw new Error(response?.message || '上传头像失败')
     }
   } catch (error: any) {
     console.error('上传头像失败:', error)
     const errorMessage = error.response?.data?.message || error.message || '上传头像失败'
-    alert(errorMessage)
+    toast.error(errorMessage)
     previewAvatar.value = ''
   } finally {
     uploadingAvatar.value = false
@@ -440,17 +396,17 @@ const uploadAvatar = async (file: File) => {
 const handleChangePassword = async () => {
   // 验证表单
   if (!passwordForm.value.oldPassword || !passwordForm.value.newPassword || !passwordForm.value.confirmPassword) {
-    alert('请填写完整信息')
+    toast.warning('请填写完整信息')
     return
   }
 
   if (passwordForm.value.newPassword.length < 6) {
-    alert('新密码长度不能少于6位')
+    toast.warning('新密码长度不能少于6位')
     return
   }
 
   if (passwordForm.value.newPassword !== passwordForm.value.confirmPassword) {
-    alert('两次输入的新密码不一致')
+    toast.warning('两次输入的新密码不一致')
     return
   }
 
@@ -466,13 +422,13 @@ const handleChangePassword = async () => {
       newPassword: '',
       confirmPassword: ''
     }
-    alert('密码修改成功，请重新登录')
+    toast.success('密码修改成功，请重新登录')
   } catch (error: any) {
     console.error('修改密码失败:', error)
     if (error.response?.data?.message) {
-      alert(error.response.data.message)
+      toast.error(error.response.data.message)
     } else {
-      alert('修改密码失败，请检查当前密码是否正确')
+      toast.error('修改密码失败，请检查当前密码是否正确')
     }
   }
 }
@@ -513,121 +469,149 @@ onMounted(async () => {
 
 .main-content {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-/* 顶部导航 */
-.profile-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20px 40px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.header-content {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.back-btn {
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.05);
-  border: none;
-  border-radius: 10px;
-  color: #999;
-  cursor: pointer;
-  transition: all 0.3s;
-}
-
-.back-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-}
-
-.page-title {
-  font-size: 20px;
-  font-weight: 600;
-  color: #fff;
-}
-
-/* 内容区域 */
-.content-wrapper {
-  flex: 1;
-  display: flex;
-  overflow: hidden;
-}
-
-/* 左侧边栏 */
-.profile-sidebar {
-  width: 320px;
-  padding: 24px;
-  border-right: 1px solid rgba(255, 255, 255, 0.05);
-  overflow-y: auto;
-}
-
-/* 个人信息卡片 */
-.profile-card {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 20px;
-  padding: 0 0 20px;
-  margin-bottom: 16px;
-  overflow: hidden;
-}
-
-.profile-cover {
-  height: 100px;
   position: relative;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
-.cover-pattern {
+/* 装饰背景 */
+.bg-decoration {
   position: absolute;
   inset: 0;
-  background-image:
-    radial-gradient(circle at 20% 50%, rgba(255,255,255,0.1) 0%, transparent 50%),
-    radial-gradient(circle at 80% 80%, rgba(255,255,255,0.1) 0%, transparent 50%);
+  pointer-events: none;
+  overflow: hidden;
 }
 
-.profile-avatar-wrapper {
+.decoration-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.3;
+  animation: float 20s ease-in-out infinite;
+}
+
+.orb-1 {
+  width: 400px;
+  height: 400px;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  top: -100px;
+  right: -100px;
+  animation-delay: 0s;
+}
+
+.orb-2 {
+  width: 300px;
+  height: 300px;
+  background: linear-gradient(135deg, #f093fb, #f5576c);
+  bottom: -50px;
+  left: -50px;
+  animation-delay: -7s;
+}
+
+.orb-3 {
+  width: 250px;
+  height: 250px;
+  background: linear-gradient(135deg, #4facfe, #00f2fe);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  animation-delay: -14s;
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translate(0, 0) scale(1);
+  }
+  25% {
+    transform: translate(30px, -30px) scale(1.05);
+  }
+  50% {
+    transform: translate(-20px, 20px) scale(0.95);
+  }
+  75% {
+    transform: translate(20px, 30px) scale(1.02);
+  }
+}
+
+/* 内容网格 */
+.content-grid {
   position: relative;
-  margin-top: -50px;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  padding: 40px;
+  align-items: start;
+}
+
+/* 通用卡片样式 */
+.card {
+  background: rgba(20, 20, 25, 0.8);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 24px;
+  padding: 28px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s ease;
+}
+
+.card:hover {
+  border-color: rgba(255, 255, 255, 0.15);
+  transform: translateY(-2px);
+}
+
+.card-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 100px;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  opacity: 0.2;
+  filter: blur(40px);
+}
+
+/* 头像卡片 */
+.avatar-card {
+  grid-column: 1;
+  grid-row: 1;
   display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  margin-bottom: 12px;
+  min-height: 280px;
 }
 
-.profile-avatar {
+.avatar-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.avatar-wrapper {
   position: relative;
+  margin-bottom: 20px;
+}
+
+.avatar-wrapper img {
   width: 100px;
   height: 100px;
   border-radius: 50%;
-  border: 4px solid #111;
-  overflow: hidden;
-}
-
-.profile-avatar img {
-  width: 100%;
-  height: 100%;
+  border: 4px solid rgba(102, 126, 234, 0.3);
   object-fit: cover;
+  box-shadow: 0 8px 32px rgba(102, 126, 234, 0.3);
 }
 
 .avatar-edit {
   position: absolute;
-  bottom: -2px;
-  right: -2px;
-  width: 32px;
-  height: 32px;
-  background: linear-gradient(135deg, #3B82F6, #2563EB);
-  border: 3px solid #1a1a1a;
+  bottom: 0;
+  right: 0;
+  width: 36px;
+  height: 36px;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  border: 3px solid rgba(20, 20, 25, 0.8);
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -635,247 +619,243 @@ onMounted(async () => {
   color: #fff;
   cursor: pointer;
   transition: all 0.3s;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-  z-index: 10;
 }
 
 .avatar-edit:hover {
-  background: linear-gradient(135deg, #60A5FA, #3B82F6);
   transform: scale(1.1);
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.5);
+  box-shadow: 0 4px 16px rgba(102, 126, 234, 0.5);
 }
 
-.vip-badge {
-  position: absolute;
-  bottom: -4px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: linear-gradient(135deg, #FFD700, #FFA500);
-  color: #000;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 10px;
-  border-radius: 10px;
-}
-
-.profile-name {
-  font-size: 18px;
-  font-weight: 600;
-  color: #fff;
-  text-align: center;
-  margin-bottom: 4px;
-}
-
-.profile-company {
-  font-size: 13px;
-  color: #3B82F6;
-  text-align: center;
-  margin-bottom: 4px;
-}
-
-.profile-bio {
-  font-size: 13px;
-  color: #999;
-  text-align: center;
-  line-height: 1.6;
-  margin-bottom: 16px;
-  padding: 0 16px;
-}
-
-.profile-stats {
-  display: flex;
-  justify-content: space-around;
-  padding: 16px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-  margin-bottom: 16px;
-}
-
-.profile-stats .stat-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.profile-stats .stat-value {
-  font-size: 20px;
+.user-name {
+  font-size: 24px;
   font-weight: 700;
   color: #fff;
+  margin-bottom: 8px;
 }
 
-.profile-stats .stat-label {
-  font-size: 12px;
+.user-email {
+  font-size: 14px;
   color: #999;
-  margin-top: 2px;
 }
 
-.stat-divider {
-  width: 1px;
-  height: 24px;
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.profile-actions {
-  padding: 0 16px;
+/* 积分卡片 */
+.points-card {
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  justify-content: space-between;
+  min-height: 280px;
 }
 
-/* 存储空间卡片 */
-.storage-card {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  padding: 16px;
-  margin-bottom: 16px;
-}
-
-.storage-header {
+.points-header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 500;
+  gap: 20px;
 }
 
-.storage-bar {
+.points-icon {
+  width: 64px;
+  height: 64px;
+  background: linear-gradient(135deg, #F59E0B, #EF4444);
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+
+.points-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.points-label {
+  font-size: 14px;
+  color: #999;
+}
+
+.points-value {
+  font-size: 42px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #F59E0B, #EF4444);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.level-bar {
   height: 6px;
   background: rgba(255, 255, 255, 0.1);
   border-radius: 3px;
   overflow: hidden;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
 
-.storage-progress {
+.level-progress {
   height: 100%;
-  background: linear-gradient(90deg, #3B82F6, #60A5FA);
+  background: linear-gradient(90deg, #F59E0B, #EF4444);
   border-radius: 3px;
   transition: width 0.5s ease;
 }
 
-.storage-info {
+.level-text {
+  font-size: 13px;
+  color: #999;
+  margin-bottom: auto;
+}
+
+.recharge-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  background: linear-gradient(135deg, #F59E0B, #EF4444);
+  border: none;
+  border-radius: 16px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.recharge-btn:hover {
+  opacity: 0.9;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(245, 158, 11, 0.3);
+}
+
+/* 信息卡片 */
+.info-card {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.card-header {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  align-items: center;
+  margin-bottom: 24px;
 }
 
-.storage-used {
-  color: #999;
+.card-header h3 {
+  font-size: 18px;
+  font-weight: 600;
+  color: #fff;
 }
 
-.storage-total {
-  color: #666;
+.edit-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: rgba(102, 126, 234, 0.15);
+  border: 1px solid rgba(102, 126, 234, 0.3);
+  border-radius: 12px;
+  color: #a78bfa;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.3s;
 }
 
-/* 右侧主内容 */
-.profile-main {
-  flex: 1;
+.edit-link:hover {
+  background: rgba(102, 126, 234, 0.25);
+}
+
+.info-grid {
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
-  padding: 24px;
+  gap: 20px;
 }
 
-/* 设置内容 */
-.settings-content {
-  max-width: 600px;
-}
-
-.settings-section {
-  margin-bottom: 32px;
-}
-
-.section-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #999;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  margin-bottom: 16px;
-}
-
-.settings-list {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  overflow: hidden;
-}
-
-.settings-item {
+.info-item {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 16px 20px;
-  cursor: pointer;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
   transition: all 0.3s;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-.settings-item:last-child {
-  border-bottom: none;
-}
-
-.settings-item:hover {
+.info-item:hover {
   background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
 }
 
-.settings-item-info {
-  padding: 16px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.settings-item-info:last-child {
-  border-bottom: none;
-}
-
-.info-row {
+.info-icon {
+  width: 48px;
+  height: 48px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 14px;
+}
+
+.info-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .info-label {
-  font-size: 14px;
+  font-size: 12px;
   color: #999;
 }
 
 .info-value {
-  font-size: 14px;
+  font-size: 15px;
   color: #fff;
+  font-weight: 500;
 }
 
-.item-icon {
-  width: 40px;
-  height: 40px;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 10px;
+/* 快捷操作（内嵌在个人信息卡片） */
+.quick-actions-section {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.section-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #999;
+  margin-bottom: 16px;
+}
+
+.inline-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.inline-action-btn {
   display: flex;
   align-items: center;
-  justify-content: center;
-  color: #999;
-}
-
-.item-content h4 {
-  font-size: 15px;
-  font-weight: 500;
-  color: #fff;
-  margin-bottom: 2px;
-}
-
-.item-content p {
+  gap: 10px;
+  padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  color: #ccc;
   font-size: 13px;
-  color: #999;
+  cursor: pointer;
+  transition: all 0.25s;
 }
 
-.item-arrow {
-  color: #666;
-  margin-left: auto;
+.inline-action-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(102, 126, 234, 0.3);
+  color: #fff;
+  transform: translateY(-1px);
 }
 
-/* 编辑表单 */
+/* 表单样式 */
 .edit-form {
   display: flex;
   flex-direction: column;
@@ -897,8 +877,8 @@ onMounted(async () => {
 .form-group input {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 10px;
-  padding: 12px 16px;
+  border-radius: 12px;
+  padding: 14px 18px;
   color: #fff;
   font-size: 14px;
   outline: none;
@@ -906,8 +886,8 @@ onMounted(async () => {
 }
 
 .form-group input:focus {
-  border-color: #3B82F6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  border-color: #667eea;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.15);
 }
 
 /* 头像上传 */
@@ -915,15 +895,15 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 24px;
 }
 
 .avatar-preview {
-  width: 120px;
-  height: 120px;
+  width: 140px;
+  height: 140px;
   border-radius: 50%;
   overflow: hidden;
-  border: 4px solid rgba(255, 255, 255, 0.1);
+  border: 4px solid rgba(102, 126, 234, 0.3);
 }
 
 .avatar-preview img {
@@ -935,7 +915,7 @@ onMounted(async () => {
 .upload-actions {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
 }
 
@@ -946,39 +926,55 @@ onMounted(async () => {
 }
 
 /* 滚动条 */
-.profile-sidebar::-webkit-scrollbar,
-.profile-main::-webkit-scrollbar {
-  width: 6px;
+.main-content::-webkit-scrollbar {
+  width: 8px;
 }
 
-.profile-sidebar::-webkit-scrollbar-track,
-.profile-main::-webkit-scrollbar-track {
+.main-content::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.profile-sidebar::-webkit-scrollbar-thumb,
-.profile-main::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 3px;
+.main-content::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+}
+
+.main-content::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* 响应式 */
+@media (max-width: 1400px) {
+  .content-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .info-card {
+    grid-column: 1 / span 2;
+    grid-row: 2;
+  }
+
+  .inline-actions {
+    grid-template-columns: repeat(4, 1fr);
+  }
 }
 
 @media (max-width: 768px) {
-  .profile-header {
-    padding: 16px 20px;
+  .content-grid {
+    grid-template-columns: 1fr;
+    padding: 20px;
+    gap: 16px;
   }
 
-  .page-title {
-    font-size: 16px;
+  .avatar-card,
+  .points-card,
+  .info-card {
+    grid-column: 1;
+    grid-row: auto;
   }
 
-  .content-wrapper {
-    flex-direction: column;
-  }
-
-  .profile-sidebar {
-    width: 100%;
-    border-right: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  .inline-actions {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 </style>

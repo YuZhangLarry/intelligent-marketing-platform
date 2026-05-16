@@ -38,8 +38,11 @@ interface PointsInfo {
 }
 
 interface LoginRequest {
-  username: string
-  password: string
+  phone?: string
+  username?: string
+  password?: string
+  code?: string
+  loginType?: string
 }
 
 interface RegisterRequest {
@@ -186,18 +189,32 @@ export const useUserStore = defineStore('user', {
         username: string
         nickname?: string
         avatar?: string
+        roles?: string[]
       }>
 
       if (response.code !== 200 || !response.data) {
         throw new Error(response.message || '登录失败')
       }
 
-      const { token, userId, username, nickname, avatar } = response.data
+      const { token, userId, username, phone, nickname, avatar, roles } = response.data
 
-      // 先设置 token
+      // 先设置 token 和基础用户信息（包含角色，确保 isAdmin 立即可用）
       this.setToken(token)
+      this.setUserInfo({
+        id: userId,
+        username,
+        phone,
+        nickname,
+        avatar,
+        roles: roles || []
+      })
 
-      // 获取完整的用户信息（包含角色）- 必须等待完成
+      // 强制将 token 写入 localStorage，确保后续请求能携带认证头
+      const persisted = JSON.parse(localStorage.getItem('ai-market-user') || '{}')
+      persisted.token = token
+      localStorage.setItem('ai-market-user', JSON.stringify(persisted))
+
+      // 获取完整的用户信息（包含权限）- 必须等待完成
       await this.getUserInfo()
 
       // 登录成功后获取积分信息（非阻塞）
@@ -247,8 +264,9 @@ export const useUserStore = defineStore('user', {
 
       // 注册成功后自动登录
       await this.login({
-        username: registerData.username,
-        password: registerData.password
+        phone: registerData.phone,
+        password: registerData.password,
+        loginType: 'PASSWORD'
       })
     },
 

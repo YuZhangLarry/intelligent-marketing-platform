@@ -82,16 +82,29 @@ const userRoutes: RouteRecordRaw[] = [
     meta: { title: 'AI 对话', requiresAuth: true }
   },
   {
-    path: '/create',
-    name: 'Create',
-    component: () => import('@/user/views/Create.vue'),
-    meta: { title: 'AI 创作', requiresAuth: true }
+    path: '/agent-chat',
+    redirect: to => ({
+      path: '/chat',
+      query: { agent: to.query.agent || 'MARKETING_ASSISTANT', modeType: 'AGENT' }
+    })
   },
   {
     path: '/assets',
     name: 'Assets',
     component: () => import('@/user/views/Assets.vue'),
-    meta: { title: '我的素材', requiresAuth: true }
+    meta: { title: '我的资产', requiresAuth: true }
+  },
+  {
+    path: '/create',
+    name: 'Create',
+    component: () => import('@/user/views/Create.vue'),
+    meta: { title: 'AI创作', requiresAuth: true }
+  },
+  {
+    path: '/assets/video/:id',
+    name: 'VideoAssetView',
+    component: () => import('@/user/views/VideoAssetView.vue'),
+    meta: { title: '视频预览', requiresAuth: true }
   },
   {
     path: '/points',
@@ -100,17 +113,17 @@ const userRoutes: RouteRecordRaw[] = [
     meta: { title: '积分中心', requiresAuth: true }
   },
   {
+    path: '/recharge',
+    name: 'Recharge',
+    component: () => import('@/user/views/Recharge.vue'),
+    meta: { title: '充值中心', requiresAuth: true }
+  },
+  {
     path: '/profile',
     name: 'Profile',
     component: () => import('@/user/views/Profile.vue'),
     meta: { title: '个人中心', requiresAuth: true }
   },
-  {
-    path: '/competitor',
-    name: 'Competitor',
-    component: () => import('@/user/views/Competitor.vue'),
-    meta: { title: '竞品分析', requiresAuth: true }
-  }
 ]
 
 // ==================== 管理端路由 ====================
@@ -120,7 +133,7 @@ const adminRoutes: RouteRecordRaw[] = [
   {
     path: '/admin/login',
     name: 'AdminLogin',
-    component: () => import('@/user/views/Login.vue'),
+    component: () => import('@/admin/views/Login.vue'),
     meta: { title: '管理员登录', requiresAuth: false }
   },
   // 管理端主路由
@@ -137,7 +150,7 @@ const adminRoutes: RouteRecordRaw[] = [
         path: 'dashboard',
         name: 'AdminDashboard',
         component: () => import('@/admin/views/Dashboard.vue'),
-        meta: { title: '控制台', requiresAuth: true, adminOnly: true }
+        meta: { title: '数据中心', requiresAuth: true, adminOnly: true }
       },
       {
         path: 'bots',
@@ -152,10 +165,16 @@ const adminRoutes: RouteRecordRaw[] = [
         meta: { title: '用户管理', requiresAuth: true, adminOnly: true }
       },
       {
-        path: 'orders',
-        name: 'AdminOrders',
-        component: () => import('@/admin/views/Orders.vue'),
-        meta: { title: '订单管理', requiresAuth: true, adminOnly: true }
+        path: 'chats',
+        name: 'AdminChats',
+        component: () => import('@/admin/views/Chats.vue'),
+        meta: { title: '对话管理', requiresAuth: true, adminOnly: true }
+      },
+      {
+        path: 'points',
+        name: 'AdminPoints',
+        component: () => import('@/admin/views/PointsRecord.vue'),
+        meta: { title: '积分记录', requiresAuth: true, adminOnly: true }
       },
       {
         path: 'products',
@@ -170,10 +189,40 @@ const adminRoutes: RouteRecordRaw[] = [
         meta: { title: '内容管理', requiresAuth: true, adminOnly: true }
       },
       {
-        path: 'settings',
-        name: 'AdminSettings',
-        component: () => import('@/admin/views/Settings.vue'),
-        meta: { title: '系统设置', requiresAuth: true, adminOnly: true }
+        path: 'assets',
+        name: 'AdminAssets',
+        component: () => import('@/admin/views/Assets.vue'),
+        meta: { title: '资产管理', requiresAuth: true, adminOnly: true }
+      },
+      {
+        path: 'roles',
+        name: 'AdminRoles',
+        component: () => import('@/admin/views/Roles.vue'),
+        meta: { title: '角色管理', requiresAuth: true, adminOnly: true }
+      },
+      {
+        path: 'permissions',
+        name: 'AdminPermissions',
+        component: () => import('@/admin/views/Permissions.vue'),
+        meta: { title: '权限管理', requiresAuth: true, adminOnly: true }
+      },
+      {
+        path: 'notifications',
+        name: 'AdminNotifications',
+        component: () => import('@/admin/views/Notifications.vue'),
+        meta: { title: '通知管理', requiresAuth: true, adminOnly: true }
+      },
+      {
+        path: 'logs',
+        name: 'AdminLogs',
+        component: () => import('@/admin/views/Logs.vue'),
+        meta: { title: '日志管理', requiresAuth: true, adminOnly: true }
+      },
+      {
+        path: 'config',
+        name: 'AdminConfig',
+        component: () => import('@/admin/views/Config.vue'),
+        meta: { title: '配置管理', requiresAuth: true, adminOnly: true }
       }
     ]
   }
@@ -218,14 +267,13 @@ router.beforeEach(async (to, from, next) => {
 
   const userStore = useUserStore()
   const isLoggedIn = userStore.isLoggedIn
-  const isAdmin = userStore.isAdmin
 
   // ==================== 不需要认证的页面 ====================
   if (!meta.requiresAuth) {
     // 已登录用户访问登录页，根据角色重定向
     if (isLoggedIn) {
       if (to.path === '/login' || to.path === '/register' || to.path === '/admin/login') {
-        next({ path: getDefaultRedirectPath(isAdmin) })
+        next({ path: getDefaultRedirectPath(userStore.isAdmin) })
         return
       }
     }
@@ -262,10 +310,10 @@ router.beforeEach(async (to, from, next) => {
 
   // ==================== 权限检查 ====================
 
-  // 检查是否是管理端路由
+  // 检查是否是管理端路由（isAdmin 在 getUserInfo 之后重新读取，避免快照过期）
   const isAdminRoute = to.meta.adminOnly === true || to.path.startsWith('/admin')
 
-  if (isAdminRoute && !isAdmin) {
+  if (isAdminRoute && !userStore.isAdmin) {
     message.error('您没有权限访问管理页面')
     next({ path: '/' })
     return

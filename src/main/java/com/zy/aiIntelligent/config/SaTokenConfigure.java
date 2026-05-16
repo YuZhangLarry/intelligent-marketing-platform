@@ -30,6 +30,7 @@ public class SaTokenConfigure implements WebMvcConfigurer {
     private static final String[] EXCLUDE_PATH_PATTERNS = {
             // ========== 认证相关 ==========
             "/api/auth/login",
+            "/api/auth/admin/login",
             "/api/auth/register",
             "/api/auth/send-code",
             "/api/auth/captcha",
@@ -55,8 +56,7 @@ public class SaTokenConfigure implements WebMvcConfigurer {
             "/doc.html",
 
             // ========== 文件上传下载 ==========
-            "/api/file/avatar/**",  // 头像图片访问
-            "/api/file/public/**",
+            "/api/file/**",  // 文件访问（视频、图片等，使用UUID路径名不易被猜测）
 
             // ========== WebSocket（如需要可放开）==========
             "/ws/**",
