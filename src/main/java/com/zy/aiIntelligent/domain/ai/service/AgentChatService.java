@@ -19,6 +19,7 @@ import com.zy.aiIntelligent.domain.ai.chain.AiRequestChain;
 import com.zy.aiIntelligent.domain.ai.chain.AiRequestContext;
 import com.zy.aiIntelligent.infrastructure.ai.tool.TableGenerateTool;
 import com.zy.aiIntelligent.infrastructure.ai.tool.FileDownloadTool;
+import com.zy.aiIntelligent.infrastructure.ai.tool.WebSearchTool;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -48,6 +49,7 @@ public class AgentChatService {
     private final ChatClient chatClient;
     private final TableGenerateTool tableGenerateTool;
     private final FileDownloadTool fileDownloadTool;
+    private final WebSearchTool webSearchTool;
 
     private static final Long SSE_TIMEOUT = 300_000L;
 
@@ -64,7 +66,8 @@ public class AgentChatService {
             @Qualifier("sseObjectMapper") ObjectMapper sseObjectMapper,
             @Qualifier("simpleChatClient") ChatClient chatClient,
             TableGenerateTool tableGenerateTool,
-            FileDownloadTool fileDownloadTool) {
+            FileDownloadTool fileDownloadTool,
+            WebSearchTool webSearchTool) {
         this.marketingStrategyAgent = marketingStrategyAgent;
         this.aiMessageMapper = aiMessageMapper;
         this.aiRequestChain = aiRequestChain;
@@ -72,6 +75,7 @@ public class AgentChatService {
         this.chatClient = chatClient;
         this.tableGenerateTool = tableGenerateTool;
         this.fileDownloadTool = fileDownloadTool;
+        this.webSearchTool = webSearchTool;
     }
 
     // ==================== SafeEmitter 内部类 ====================
