@@ -1,0 +1,14 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.model.chat.client.autoconfigure.ChatClientAutoConfiguration
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+  application:
+    name: alibaba-ai-demo
+  ai:
+    dashscope:
+      # 阿里云百炼 DashScope API Key，请替换为你自己的
+      api-key: sk-your-dashscope-api-key
+      chat:
+        options:
+          model: qwen-max
