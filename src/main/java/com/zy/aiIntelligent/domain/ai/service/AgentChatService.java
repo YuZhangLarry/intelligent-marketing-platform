@@ -616,7 +616,8 @@ public class AgentChatService {
                 "回答要简洁、专业、有帮助，控制在200字以内。" +
                 "\\n\\n你可以使用以下工具来增强回复：\\n" +
                 "1. 生成表格：当需要对比数据、列出清单、展示结构化信息时，在回复末尾添加 \\n<<TABLE>>\\n{\\\"title\\\":\\\"表格标题\\\",\\\"headers\\\":[\\\"列1\\\",\\\"列2\\\"],\\\"rows\\\":[[\\\"1a\\\",\\\"1b\\\"],[\\\"2a\\\",\\\"2b\\\"]]}\\n<</TABLE>>\\n" +
-                "2. 下载文件：当用户需要保存或下载内容时，在回复末尾添加 \\n<<FILE>>\\n{\\\"fileName\\\":\\\"文件名.md\\\",\\\"content\\\":\\\"文件内容\\\"}\\n<</FILE>>\\n"
+                "2. 下载文件：当用户需要保存或下载内容时，在回复末尾添加 \\n<<FILE>>\\n{\\\"fileName\\\":\\\"文件名.md\\\",\\\"content\\\":\\\"文件内容\\\"}\\n<</FILE>>\\n" +
+                "3. 联网搜索：当需要查询最新信息、实时数据、行业动态、竞品分析、市场趋势等超出你知识范围的内容时，在回复末尾添加 \\n<<SEARCH>>\\n{\\\"query\\\":\\\"搜索关键词\\\"}\\n<</SEARCH>>\\n"
         ));
 
         // 加载历史消息（最近5条）
@@ -857,8 +858,9 @@ public class AgentChatService {
     /**
      * 处理LLM回复中的工具调用标记，执行工具并发送SSE事件
      * 支持的标记格式:
-     *   <<TABLE>>JSON<<\/TABLE>> - 生成表格
-     *   <<FILE>>JSON<<\/FILE>>   - 生成下载文件
+     *   <<TABLE>>JSON<<\/TABLE>>  - 生成表格
+     *   <<FILE>>JSON<<\/FILE>>    - 生成下载文件
+     *   <<SEARCH>>JSON<<\/SEARCH>> - 联网搜索
      *
      * @return 清理工具标记后的纯文本内容
      */
@@ -872,6 +874,9 @@ public class AgentChatService {
 
         // 处理文件下载 <<FILE>>JSON<</FILE>>
         result = processFileTool(emitter, result);
+
+        // 处理联网搜索 <<SEARCH>>JSON<</SEARCH>>
+        result = processSearchTool(emitter, result);
 
         return result;
     }
@@ -943,6 +948,52 @@ public class AgentChatService {
                 errorData.put("error", "文件生成失败: " + e.getMessage());
                 sendEvent(emitter, AgentStreamResponse.toolResult(
                         "download_file", "error", "file", errorData));
+                matcher.appendReplacement(sb, "");
+            }
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
+    }
+
+    private String processSearchTool(SafeEmitter emitter, String text) {
+        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
+                "<<SEARCH>>\\s*(\\{[\\s\\S]*?\\})\\s*<</SEARCH>>", java.util.regex.Pattern.DOTALL);
+        java.util.regex.Matcher matcher = pattern.matcher(text);
+
+        StringBuffer sb = new StringBuffer();
+        while (matcher.find()) {
+            String jsonStr = matcher.group(1);
+            try {
+                Map<String, Object> inputParams = sseObjectMapper.readValue(
+                        jsonStr.trim(), new TypeReference<Map<String, Object>>() {});
+                String query = (String) inputParams.getOrDefault("query", "");
+
+                // 发送工具运行中事件
+                Map<String, Object> input = new HashMap<>();
+                input.put("tool", "web_search");
+                input.put("query", query);
+                sendEvent(emitter, AgentStreamResponse.toolCall("web_search", "running", input));
+
+                // 执行搜索
+                String searchResult = webSearchTool.apply(query);
+
+                // 构建输出数据
+                Map<String, Object> outputData = new HashMap<>();
+                outputData.put("type", "search");
+                outputData.put("query", query);
+                outputData.put("content", searchResult);
+
+                // 发送工具完成事件
+                sendEvent(emitter, AgentStreamResponse.toolResult(
+                        "web_search", "completed", "search", outputData));
+
+                matcher.appendReplacement(sb, "");
+            } catch (Exception e) {
+                log.warn("联网搜索工具执行失败: {}", e.getMessage());
+                Map<String, Object> errorData = new HashMap<>();
+                errorData.put("error", "联网搜索失败: " + e.getMessage());
+                sendEvent(emitter, AgentStreamResponse.toolResult(
+                        "web_search", "error", "search", errorData));
                 matcher.appendReplacement(sb, "");
             }
         }
